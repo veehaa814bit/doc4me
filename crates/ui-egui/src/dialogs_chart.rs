@@ -196,7 +196,7 @@ pub fn type_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ChartTypeForm) -> bool {
     let t = Tokens::get(ui.ctx());
     let col = accents(app);
     let mut chosen = None;
-    egui::Grid::new("chart_types").spacing(vec2(8.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("chart_types").spacing(vec2(8.0, 8.0)).show(ui, |ui| {
         for (k, kind) in ChartType::ALL.into_iter().enumerate() {
             let (rect, resp) = ui.allocate_exact_size(vec2(112.0, 92.0), Sense::click());
             let on = f.kind == kind;
@@ -253,47 +253,49 @@ pub fn data_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ChartDataForm) -> bool {
     let mut remove_series = None;
     let mut remove_row = None;
     let (can_remove_series, can_remove_row) = (f.names.len() > 1, f.categories.len() > 1);
-    egui::ScrollArea::horizontal().id_salt("chart_data_h").max_width(760.0).show(ui, |ui| {
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                ui.add_sized([CELL_W, ROW_H - 4.0], egui::Label::new(egui::RichText::new(tl!("Categories")).strong()));
-                ui.allocate_exact_size(vec2(X_W, ROW_H - 4.0), Sense::hover());
-                for (j, n) in f.names.iter_mut().enumerate() {
-                    ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(n).hint_text(tl!("Series name")));
-                    let x = ui
-                        .add_enabled_ui(can_remove_series, |ui| ui.add_sized([X_W, ROW_H - 4.0], egui::Button::new("×")))
-                        .inner
-                        .on_hover_text(tl!("Remove series"));
-                    if x.clicked() {
-                        remove_series = Some(j);
-                    }
-                }
-            });
-            ui.separator();
-            let rows = f.categories.len();
-            egui::ScrollArea::vertical().id_salt("chart_data_v").max_height(280.0).show_rows(ui, ROW_H, rows, |ui, range| {
-                for i in range {
-                    ui.horizontal(|ui| {
-                        if let Some(c) = f.categories.get_mut(i) {
-                            ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c));
-                        }
+    crate::rtl::left_to_right(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt("chart_data_h").max_width(760.0).show(ui, |ui| {
+            crate::rtl::vertical(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_sized([CELL_W, ROW_H - 4.0], egui::Label::new(egui::RichText::new(tl!("Categories")).strong()));
+                    ui.allocate_exact_size(vec2(X_W, ROW_H - 4.0), Sense::hover());
+                    for (j, n) in f.names.iter_mut().enumerate() {
+                        ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(n).hint_text(tl!("Series name")));
                         let x = ui
-                            .add_enabled_ui(can_remove_row, |ui| ui.add_sized([X_W, ROW_H - 4.0], egui::Button::new("×")))
+                            .add_enabled_ui(can_remove_series, |ui| ui.add_sized([X_W, ROW_H - 4.0], egui::Button::new("×")))
                             .inner
-                            .on_hover_text(tl!("Remove row"));
+                            .on_hover_text(tl!("Remove series"));
                         if x.clicked() {
-                            remove_row = Some(i);
+                            remove_series = Some(j);
                         }
-                        if let Some(row) = f.cells.get_mut(i) {
-                            for cell in row.iter_mut() {
-                                ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(cell).align(egui::Align2::RIGHT_TOP));
-                                ui.allocate_exact_size(vec2(X_W, ROW_H - 4.0), Sense::hover());
+                    }
+                });
+                ui.separator();
+                let rows = f.categories.len();
+                egui::ScrollArea::vertical().id_salt("chart_data_v").max_height(280.0).show_rows(ui, ROW_H, rows, |ui, range| {
+                    for i in range {
+                        ui.horizontal(|ui| {
+                            if let Some(c) = f.categories.get_mut(i) {
+                                ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c));
                             }
-                        }
-                    });
-                }
+                            let x = ui
+                                .add_enabled_ui(can_remove_row, |ui| ui.add_sized([X_W, ROW_H - 4.0], egui::Button::new("×")))
+                                .inner
+                                .on_hover_text(tl!("Remove row"));
+                            if x.clicked() {
+                                remove_row = Some(i);
+                            }
+                            if let Some(row) = f.cells.get_mut(i) {
+                                for cell in row.iter_mut() {
+                                    ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(cell).align(egui::Align2::RIGHT_TOP));
+                                    ui.allocate_exact_size(vec2(X_W, ROW_H - 4.0), Sense::hover());
+                                }
+                            }
+                        });
+                    }
+                });
             });
-        });
+        })
     });
     if let Some(j) = remove_series.filter(|_| f.names.len() > 1) {
         if j < f.names.len() {

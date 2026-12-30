@@ -313,6 +313,64 @@ fn every_box_of_every_dialog_has_a_name() {
     assert!(missing.is_empty(), "{missing:#?}");
 }
 
+/// What is drawn off the window's sides, or without a place, when it is laid out from the right.
+fn astray(h: &Window) -> Vec<String> {
+    use egui_kittest::kittest::{By, NodeT as _};
+    let screen = h.ctx.content_rect();
+    let shown = |role| matches!(role, Role::Button | Role::CheckBox | Role::RadioButton | Role::ComboBox | Role::TextInput | Role::Tab);
+    h.query_all(By::new().predicate(move |n| shown(n.role())))
+        .filter(|n| {
+            let r = n.rect();
+            // The ribbon's row scrolls sideways.
+            let ribbon = !h.state().ui.backstage && r.is_finite() && r.max.y < 170.0;
+            (ribbon && r.min.x < -1500.0) || !ribbon && (!r.is_finite() || r.min.x < screen.min.x - 1.0 || r.max.x > screen.max.x + 1.0)
+        })
+        .map(|n| format!("{:?} {:?} at {:?}", n.accesskit_node().role(), n.accesskit_node().label(), n.rect()))
+        .collect()
+}
+
+/// Laid out from the right, every dialog and page of Options stays in the window, and its boxes
+/// keep their names.
+#[test]
+fn a_mirrored_window_keeps_everything_in_view_and_named() {
+    let arabic = || {
+        let mut a = app();
+        a.run("ui.language", json!({"value": "ar"})).unwrap();
+        a.run("insert.table", json!({"rows": 2, "cols": 2})).unwrap();
+        a
+    };
+    let mut wrong = std::collections::BTreeSet::new();
+    let mut look = |name: &str, a: crate::WordApp| {
+        let mut h = harness(a);
+        frames(&mut h, 5);
+        assert!(h.ctx.global_style().right_to_left, "{name}");
+        wrong.extend(nameless(&h).into_iter().chain(astray(&h)).map(|n| format!("{name}: {n}")));
+    };
+    for name in dialog_names() {
+        let mut a = arabic();
+        if a.run("ui.dialog", json!({"name": name})).is_ok() && a.dialog.is_some() {
+            look(&name, a);
+        }
+    }
+    for pane in doc4me_engine::cmd::options::PANES {
+        let mut a = arabic();
+        a.run("file.options", json!({"pane": pane})).unwrap();
+        look(pane, a);
+    }
+    for tab in ["Insert", "Design", "Layout", "References", "Review", "View", "Table Design", "Table Layout"] {
+        let mut a = arabic();
+        a.run("ui.tab", json!({"tab": tab})).unwrap();
+        look(tab, a);
+    }
+    for page in ["home", "new", "open", "saveAs", "info", "print", "export"] {
+        let mut a = arabic();
+        a.run("ui.backstage", json!({"value": true, "page": page})).unwrap();
+        look(page, a);
+    }
+    crate::i18n::set_current(crate::i18n::Lang::EN);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Boxes that share a dialog's row take their own column's heading.
 #[test]
 fn boxes_take_the_name_beside_or_over_them() {

@@ -96,91 +96,94 @@ fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
     egui::Panel::top("reading_toolbar")
         .exact_size(46.0)
         .frame(egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin::symmetric(12, 6)).stroke(Stroke::new(1.0, t.border)))
-        .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(tl!("Reading Mode")).font(semibold(14.0)));
-                ui.separator();
-                let w = app.session.view.read_column_width;
-                let active = match w {
-                    None => "Auto",
-                    Some(v) if v <= 180.0 => "Narrow",
-                    Some(v) if v <= 240.0 => "Medium",
-                    Some(v) if v <= 350.0 => "Wide",
-                    _ => "Page",
-                };
-                crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Column width"), tl!(active)), |ui| {
-                    for (name, value) in [("Auto", "auto"), ("Narrow", "narrow"), ("Medium", "medium"), ("Wide", "wide"), ("Page", "page")] {
-                        if ui.pick_label(active == name, tl!(name)).clicked() {
-                            let _ = app.run("view.readColumnWidth", json!({"value": value}));
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.label(egui::RichText::new(tl!("Reading Mode")).font(semibold(14.0)));
+                    ui.separator();
+                    let w = app.session.view.read_column_width;
+                    let active = match w {
+                        None => "Auto",
+                        Some(v) if v <= 180.0 => "Narrow",
+                        Some(v) if v <= 240.0 => "Medium",
+                        Some(v) if v <= 350.0 => "Wide",
+                        _ => "Page",
+                    };
+                    crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Column width"), tl!(active)), |ui| {
+                        for (name, value) in [("Auto", "auto"), ("Narrow", "narrow"), ("Medium", "medium"), ("Wide", "wide"), ("Page", "page")] {
+                            if ui.pick_label(active == name, tl!(name)).clicked() {
+                                let _ = app.run("view.readColumnWidth", json!({"value": value}));
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    let pct = (app.session.view.read_zoom * 100.0).round() as u32;
+                    crate::ribbon_keys::sub_menu(ui, format!("{}: {pct}%", tl!("Text size")), |ui| {
+                        for percent in [75, 90, 100, 110, 125, 150] {
+                            if ui.pick_label(pct == percent, format!("{percent}%")).clicked() {
+                                let _ = app.run("view.readTextSize", json!({"value": percent}));
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    let color = app.session.view.read_page_color;
+                    let color_name = match color {
+                        doc4me_engine::ReadPageColor::None => "No Color",
+                        doc4me_engine::ReadPageColor::Sepia => "Sepia",
+                        doc4me_engine::ReadPageColor::Inverse => "Inverse",
+                    };
+                    crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Page Color"), tl!(color_name)), |ui| {
+                        for (name, value) in [("No Color", "none"), ("Sepia", "sepia"), ("Inverse", "inverse")] {
+                            if ui.pick_label(color_name == name, tl!(name)).clicked() {
+                                let _ = app.run("view.readPageColor", json!({"value": value}));
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    let layout = app.session.view.read_layout;
+                    let layout_name = if layout == doc4me_engine::ReadLayout::OnePage { "One Page" } else { "Columns" };
+                    crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Layout"), tl!(layout_name)), |ui| {
+                        for (name, value) in [("Columns", "columns"), ("One Page", "onePage")] {
+                            if ui.pick_label(layout_name == name, tl!(name)).clicked() {
+                                let _ = app.run("view.readLayout", json!({"value": value}));
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    let spacing = app.session.view.read_line_spacing;
+                    let label = spacing.map_or_else(|| tl!("Document").to_owned(), |v| format!("{v}×"));
+                    crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Line spacing"), label), |ui| {
+                        if ui.pick_label(spacing.is_none(), tl!("Document")).clicked() {
+                            let _ = app.run("view.readLineSpacing", json!({"value": "document"}));
                             ui.close();
                         }
-                    }
-                });
-                ui.separator();
-                let pct = (app.session.view.read_zoom * 100.0).round() as u32;
-                crate::ribbon_keys::sub_menu(ui, format!("{}: {pct}%", tl!("Text size")), |ui| {
-                    for percent in [75, 90, 100, 110, 125, 150] {
-                        if ui.pick_label(pct == percent, format!("{percent}%")).clicked() {
-                            let _ = app.run("view.readTextSize", json!({"value": percent}));
-                            ui.close();
+                        for value in [1.0, 1.25, 1.5, 2.0] {
+                            if ui.pick_label(spacing == Some(value), format!("{value}×")).clicked() {
+                                let _ = app.run("view.readLineSpacing", json!({"value": value}));
+                                ui.close();
+                            }
                         }
+                    });
+                    ui.separator();
+                    // Headings to jump to, in the Navigation pane beside the columns (Outline view
+                    // is an editing layout, so it isn't offered here).
+                    if ui.button(tl!("Navigation Pane")).clicked() {
+                        let _ = app.run("view.navigationPane", json!({"value": true}));
+                        app.ui.nav_tab = "headings".into();
                     }
-                });
-                ui.separator();
-                let color = app.session.view.read_page_color;
-                let color_name = match color {
-                    doc4me_engine::ReadPageColor::None => "No Color",
-                    doc4me_engine::ReadPageColor::Sepia => "Sepia",
-                    doc4me_engine::ReadPageColor::Inverse => "Inverse",
-                };
-                crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Page Color"), tl!(color_name)), |ui| {
-                    for (name, value) in [("No Color", "none"), ("Sepia", "sepia"), ("Inverse", "inverse")] {
-                        if ui.pick_label(color_name == name, tl!(name)).clicked() {
-                            let _ = app.run("view.readPageColor", json!({"value": value}));
-                            ui.close();
+                    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+                        if ui.button(tl!("Edit Document")).clicked() {
+                            let _ = app.run("view.printLayout", json!({}));
                         }
-                    }
+                    });
                 });
-                ui.separator();
-                let layout = app.session.view.read_layout;
-                let layout_name = if layout == doc4me_engine::ReadLayout::OnePage { "One Page" } else { "Columns" };
-                crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Layout"), tl!(layout_name)), |ui| {
-                    for (name, value) in [("Columns", "columns"), ("One Page", "onePage")] {
-                        if ui.pick_label(layout_name == name, tl!(name)).clicked() {
-                            let _ = app.run("view.readLayout", json!({"value": value}));
-                            ui.close();
-                        }
-                    }
-                });
-                ui.separator();
-                let spacing = app.session.view.read_line_spacing;
-                let label = spacing.map_or_else(|| tl!("Document").to_owned(), |v| format!("{v}×"));
-                crate::ribbon_keys::sub_menu(ui, format!("{}: {}", tl!("Line spacing"), label), |ui| {
-                    if ui.pick_label(spacing.is_none(), tl!("Document")).clicked() {
-                        let _ = app.run("view.readLineSpacing", json!({"value": "document"}));
-                        ui.close();
-                    }
-                    for value in [1.0, 1.25, 1.5, 2.0] {
-                        if ui.pick_label(spacing == Some(value), format!("{value}×")).clicked() {
-                            let _ = app.run("view.readLineSpacing", json!({"value": value}));
-                            ui.close();
-                        }
-                    }
-                });
-                ui.separator();
-                // Headings to jump to, in the Navigation pane beside the columns (Outline view
-                // is an editing layout, so it isn't offered here).
-                if ui.button(tl!("Navigation Pane")).clicked() {
-                    let _ = app.run("view.navigationPane", json!({"value": true}));
-                    app.ui.nav_tab = "headings".into();
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(tl!("Edit Document")).clicked() {
-                        let _ = app.run("view.printLayout", json!({}));
-                    }
-                });
-            });
-        });
+            }),
+        );
 }
 
 /// Whether the selection is a SmartArt graphic Doc4Me can edit (so SmartArt Design is shown).
@@ -287,100 +290,111 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     egui::Panel::top("tabs")
         .exact_size(30.0)
         .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(egui::Margin { left: 8, right: 10, top: 0, bottom: 0 }))
-        .show(ui, |ui| {
-            crate::band_motifs::paint(ui.painter(), ui.clip_rect(), app.ui.band_motif, t.dark);
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                for (tab, custom) in &tabs {
-                    let (tab, custom) = (tab.as_str(), *custom);
-                    let contextual = !custom && doc4me_engine::ribbon::CONTEXTUAL_TABS.contains(&tab);
-                    // A custom tab's name is the user's own text: shown as typed.
-                    let shown = if custom { tab } else { tl!(tab) };
-                    let w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.to_string(), medium(12.5), t.text).size().x) + 18.0;
-                    let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
-                    if app.ui.keytips == crate::keytips::Phase::Tabs && crate::keytips::tab_letter(tab).starts_with(&app.ui.keytip_prefix) {
-                        crate::keytips::record_tab(r, tab, &mut app.keytip_rects);
-                    }
-                    let active = app.ui.tab == tab && !app.ui.backstage;
-                    if resp.hovered() && !active {
-                        ui.painter().rect_filled(r.shrink2(vec2(0.0, 4.0)), 4.0, t.hover);
-                    }
-                    let color = if contextual || active { t.accent_text } else { t.text };
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, shown, if active { semibold(12.5) } else { medium(12.5) }, color);
-                    if active {
-                        let u = Rect::from_center_size(pos2(r.center().x, r.max.y - 2.0), vec2(w - 16.0, 3.0));
-                        ui.painter().rect_filled(u, 2.0, t.accent);
-                    }
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, shown));
-                    ui.ctx().accesskit_node_builder(resp.id, |node| {
-                        node.set_role(egui::accesskit::Role::Tab);
-                        node.set_selected(active);
-                    });
-                    crate::ribbon_keys::tab(ui, &resp, tab);
-                    // The keyboard focus moving onto a tab brings it up, as in Word; the File page
-                    // waits for Enter.
-                    if resp.clicked() || (resp.gained_focus() && !active && tab != "File") {
-                        let _ = app.run("ui.tab", json!({"tab": tab}));
-                        // A click takes the keyboard from the page: give it back, so typing goes on
-                        // there. A tab reached with the keys, or by a screen reader, keeps the focus.
-                        if resp.clicked_by(egui::PointerButton::Primary) && !app.ui.backstage {
-                            app.canvas.want_focus = true;
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                crate::band_motifs::paint(ui.painter(), ui.clip_rect(), app.ui.band_motif, t.dark);
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                    for (tab, custom) in &tabs {
+                        let (tab, custom) = (tab.as_str(), *custom);
+                        let contextual = !custom && doc4me_engine::ribbon::CONTEXTUAL_TABS.contains(&tab);
+                        // A custom tab's name is the user's own text: shown as typed.
+                        let shown = if custom { tab } else { tl!(tab) };
+                        let w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.to_string(), medium(12.5), t.text).size().x) + 18.0;
+                        let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+                        if app.ui.keytips == crate::keytips::Phase::Tabs && crate::keytips::tab_letter(tab).starts_with(&app.ui.keytip_prefix) {
+                            crate::keytips::record_tab(r, tab, &mut app.keytip_rects);
                         }
-                    }
-                    if resp.double_clicked() && tab != "File" {
-                        let _ = app.run("ui.collapseRibbon", json!({}));
-                    }
-                    resp.context_menu(|ui| crate::widgets::customize_menu_items(ui, app));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Share, Editing mode, Comments.
-                    let share = tl!("Share");
-                    let share_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(share.to_string(), medium(12.0), t.text).size().x);
-                    let (r, resp) = ui.allocate_exact_size(vec2((share_w + 36.0).max(74.0), 24.0), Sense::click());
-                    ui.painter().rect_filled(r, 4.0, if resp.hovered() { t.accent_text } else { t.accent });
-                    icons::paint(
-                        ui.painter(),
-                        Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(14.0, 14.0)),
-                        "share",
-                        t.on_accent,
-                        t.on_accent,
-                    );
-                    ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, share, medium(12.0), t.on_accent);
-                    crate::widgets::name_button(&resp, share);
-                    if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
-                        let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
-                    }
-                    ui.add_space(6.0);
-                    let track = app.session.doc.settings.track_changes;
-                    let mode =
-                        crate::widgets::icon_text_menu_button(ui, "pencil", if track { tl!("Reviewing") } else { tl!("Editing") }, regular(12.0));
-                    egui::Popup::menu(&mode).show(|ui| {
-                        if ui.pick_label(!track, tl!(tl!("Editing — edit the document directly"))).clicked() {
-                            let _ = app.run("review.trackChanges", json!({"value": false}));
-                            ui.close();
+                        let active = app.ui.tab == tab && !app.ui.backstage;
+                        if resp.hovered() && !active {
+                            ui.painter().rect_filled(r.shrink2(vec2(0.0, 4.0)), 4.0, t.hover);
                         }
-                        if ui.pick_label(track, tl!(tl!("Reviewing — edits become suggestions"))).clicked() {
-                            let _ = app.run("review.trackChanges", json!({"value": true}));
-                            ui.close();
+                        let color = if contextual || active { t.accent_text } else { t.text };
+                        ui.painter().text(r.center(), Align2::CENTER_CENTER, shown, if active { semibold(12.5) } else { medium(12.5) }, color);
+                        if active {
+                            let u = Rect::from_center_size(pos2(r.center().x, r.max.y - 2.0), vec2(w - 16.0, 3.0));
+                            ui.painter().rect_filled(u, 2.0, t.accent);
                         }
-                    });
-                    ui.add_space(4.0);
-                    if crate::widgets::icon_text_button(ui, "comment", tl!("Comments"), regular(12.0)).clicked() {
-                        let _ = app.run("view.commentsPane", json!({}));
-                    }
-                    crate::ribbon_keys::sub_menu(ui, tl!("Ribbon"), |ui| {
-                        ui.set_min_width(220.0);
-                        let selected = app.ui.ribbon_rows();
-                        for (rows, label) in [(3, "Show full Ribbon (3 rows)"), (2, "Compact Ribbon (2 rows)"), (1, "Hide Ribbon commands (1 row)")] {
-                            if ui.pick_label(selected == rows, tl!(label)).clicked() {
-                                let _ = app.run("ui.collapseRibbon", json!({"rows": rows}));
-                                ui.close();
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, shown));
+                        ui.ctx().accesskit_node_builder(resp.id, |node| {
+                            node.set_role(egui::accesskit::Role::Tab);
+                            node.set_selected(active);
+                        });
+                        crate::ribbon_keys::tab(ui, &resp, tab);
+                        // The keyboard focus moving onto a tab brings it up, as in Word; the File page
+                        // waits for Enter.
+                        if resp.clicked() || (resp.gained_focus() && !active && tab != "File") {
+                            let _ = app.run("ui.tab", json!({"tab": tab}));
+                            // A click takes the keyboard from the page: give it back, so typing goes on
+                            // there. A tab reached with the keys, or by a screen reader, keeps the focus.
+                            if resp.clicked_by(egui::PointerButton::Primary) && !app.ui.backstage {
+                                app.canvas.want_focus = true;
                             }
                         }
+                        if resp.double_clicked() && tab != "File" {
+                            let _ = app.run("ui.collapseRibbon", json!({}));
+                        }
+                        resp.context_menu(crate::rtl::inside(|ui| crate::widgets::customize_menu_items(ui, app)));
+                    }
+                    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+                        // Share, Editing mode, Comments.
+                        let share = tl!("Share");
+                        let share_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(share.to_string(), medium(12.0), t.text).size().x);
+                        let (r, resp) = ui.allocate_exact_size(vec2((share_w + 36.0).max(74.0), 24.0), Sense::click());
+                        ui.painter().rect_filled(r, 4.0, if resp.hovered() { t.accent_text } else { t.accent });
+                        icons::paint(
+                            ui.painter(),
+                            crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(14.0, 14.0))),
+                            "share",
+                            t.on_accent,
+                            t.on_accent,
+                        );
+                        ui.painter().text(
+                            crate::rtl::flip_pos(r, pos2(r.min.x + 26.0, r.center().y)),
+                            crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                            share,
+                            medium(12.0),
+                            t.on_accent,
+                        );
+                        crate::widgets::name_button(&resp, share);
+                        if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
+                            let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
+                        }
+                        ui.add_space(6.0);
+                        let track = app.session.doc.settings.track_changes;
+                        let mode =
+                            crate::widgets::icon_text_menu_button(ui, "pencil", if track { tl!("Reviewing") } else { tl!("Editing") }, regular(12.0));
+                        egui::Popup::menu(&mode).show(crate::rtl::inside(|ui| {
+                            if ui.pick_label(!track, tl!(tl!("Editing — edit the document directly"))).clicked() {
+                                let _ = app.run("review.trackChanges", json!({"value": false}));
+                                ui.close();
+                            }
+                            if ui.pick_label(track, tl!(tl!("Reviewing — edits become suggestions"))).clicked() {
+                                let _ = app.run("review.trackChanges", json!({"value": true}));
+                                ui.close();
+                            }
+                        }));
+                        ui.add_space(4.0);
+                        if crate::widgets::icon_text_button(ui, "comment", tl!("Comments"), regular(12.0)).clicked() {
+                            let _ = app.run("view.commentsPane", json!({}));
+                        }
+                        crate::ribbon_keys::sub_menu(ui, tl!("Ribbon"), |ui| {
+                            ui.set_min_width(220.0);
+                            let selected = app.ui.ribbon_rows();
+                            for (rows, label) in
+                                [(3, "Show full Ribbon (3 rows)"), (2, "Compact Ribbon (2 rows)"), (1, "Hide Ribbon commands (1 row)")]
+                            {
+                                if ui.pick_label(selected == rows, tl!(label)).clicked() {
+                                    let _ = app.run("ui.collapseRibbon", json!({"rows": rows}));
+                                    ui.close();
+                                }
+                            }
+                        });
                     });
                 });
-            });
-        });
+            }),
+        );
     if ribbon_rows == 1 {
         return;
     }
@@ -391,82 +405,96 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         .frame(
             egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 4 }).stroke(Stroke::new(1.0, t.border)),
         )
-        .show(ui, |ui| {
-            // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
-            // the buttons drawn over it keep their own clicks.
-            // Not a keyboard stop: Tab and the arrow keys go through the commands, not round them.
-            let bg = ui.interact(ui.max_rect(), ui.scope_id().with("ribbon_background"), Sense::CLICK);
-            bg.context_menu(|ui| crate::widgets::customize_menu_items(ui, app));
-            let entry = user_tabs.iter().find(|e| e.name == app.ui.tab);
-            crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), true);
-            // Where a chevron sent the row, from the frame it was clicked in.
-            let sent = ui.scope_id().with("ribbon_scrolled_to");
-            let mut area = egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
-            if let Some(x) = ui.data_mut(|d| d.remove_temp::<f32>(sent)) {
-                area = area.horizontal_scroll_offset(x);
-            }
-            let scroll = area.show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-                    match entry {
-                        // Every tab hidden: nothing to show.
-                        Some(e) if e.hidden => return,
-                        Some(e) if e.custom => return custom_groups(app, ui, &e.groups),
-                        _ => {}
-                    }
-                    match app.ui.tab.as_str() {
-                        "Home" => home(app, ui),
-                        "Insert" => insert(app, ui),
-                        "Draw" => draw(app, ui),
-                        "Design" => design(app, ui),
-                        "Layout" => layout(app, ui),
-                        "References" => references(app, ui),
-                        "Mailings" => mailings(app, ui),
-                        "Review" => review(app, ui),
-                        "View" => view(app, ui),
-                        "Developer" => developer(app, ui),
-                        "Zotero" => zotero(app, ui),
-                        "Help" => help(app, ui),
-                        "Table Design" => table_design(app, ui),
-                        "Table Layout" => table_layout(app, ui),
-                        "Equation" if app.session.math.is_some() => crate::equation_tab::show(app, ui),
-                        "Picture Format" => picture_format(app, ui),
-                        "Shape Format" => shape_format(app, ui),
-                        "SmartArt Design" => smart_art_design(app, ui),
-                        "Outlining" => outlining(app, ui),
-                        "Chart Design" => chart_design(app, ui),
-                        _ => home(app, ui),
-                    }
-                    if let Some(e) = entry {
-                        custom_groups(app, ui, &e.groups);
-                    }
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
+                // the buttons drawn over it keep their own clicks.
+                // Not a keyboard stop: Tab and the arrow keys go through the commands, not round them.
+                let bg = ui.interact(ui.max_rect(), ui.scope_id().with("ribbon_background"), Sense::CLICK);
+                bg.context_menu(crate::rtl::inside(|ui| crate::widgets::customize_menu_items(ui, app)));
+                let entry = user_tabs.iter().find(|e| e.name == app.ui.tab);
+                crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), true);
+                // Where a chevron sent the row, from the frame it was clicked in.
+                let sent = ui.scope_id().with("ribbon_scrolled_to");
+                let mut area = egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+                if let Some(x) = ui.data_mut(|d| d.remove_temp::<f32>(sent)) {
+                    area = area.horizontal_scroll_offset(x);
+                }
+                let room = ui.available_width();
+                let scroll = crate::rtl::left_to_right(ui, |ui| {
+                    area.show(ui, |ui| {
+                        crate::rtl::strip(ui, room, |ui| {
+                            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                            match entry {
+                                // Every tab hidden: nothing to show.
+                                Some(e) if e.hidden => return,
+                                Some(e) if e.custom => return custom_groups(app, ui, &e.groups),
+                                _ => {}
+                            }
+                            match app.ui.tab.as_str() {
+                                "Home" => home(app, ui),
+                                "Insert" => insert(app, ui),
+                                "Draw" => draw(app, ui),
+                                "Design" => design(app, ui),
+                                "Layout" => layout(app, ui),
+                                "References" => references(app, ui),
+                                "Mailings" => mailings(app, ui),
+                                "Review" => review(app, ui),
+                                "View" => view(app, ui),
+                                "Developer" => developer(app, ui),
+                                "Zotero" => zotero(app, ui),
+                                "Help" => help(app, ui),
+                                "Table Design" => table_design(app, ui),
+                                "Table Layout" => table_layout(app, ui),
+                                "Equation" if app.session.math.is_some() => crate::equation_tab::show(app, ui),
+                                "Picture Format" => picture_format(app, ui),
+                                "Shape Format" => shape_format(app, ui),
+                                "SmartArt Design" => smart_art_design(app, ui),
+                                "Outlining" => outlining(app, ui),
+                                "Chart Design" => chart_design(app, ui),
+                                _ => home(app, ui),
+                            }
+                            if let Some(e) = entry {
+                                custom_groups(app, ui, &e.groups);
+                            }
+                        });
+                    })
                 });
-            });
-            crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), false);
-            // The bar is hidden, so a row wider than the window would be clipped with no sign. Edge chevrons show
-            // where more is and scroll it on click. Every command also stays reachable through Search Commands.
-            let r = scroll.inner_rect;
-            let overflow = scroll.content_size.x - r.width();
-            let offset = scroll.state.clamped_offset().x;
-            let step = 160.0;
-            let mut next = None;
-            if offset > 1.0 {
-                let left = Rect::from_min_max(r.left_top(), pos2(r.left() + 18.0, r.bottom()));
-                if edge_cue(ui, left, "‹", tl!("Scroll ribbon left"), &t) {
-                    next = Some(offset - step);
+                crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), false);
+                // The bar is hidden, so a row wider than the window would be clipped with no sign. Edge chevrons show
+                // where more is and scroll it on click. Every command also stays reachable through Search Commands.
+                let r = scroll.inner_rect;
+                let overflow = scroll.content_size.x - r.width();
+                let offset = scroll.state.clamped_offset().x;
+                let step = 160.0;
+                let mut next = None;
+                // A mirrored row starts at its right end, as does the row of another tab.
+                if crate::rtl::on() {
+                    let (key, shown) = (sent.with("shown"), (app.ui.tab.clone(), overflow.max(0.0).round() as i64));
+                    if ui.data(|d| d.get_temp::<(String, i64)>(key)).as_ref() != Some(&shown) {
+                        ui.data_mut(|d| d.insert_temp(key, shown));
+                        next = Some(overflow);
+                    }
                 }
-            }
-            if overflow - offset > 1.0 {
-                let right = Rect::from_min_max(pos2(r.right() - 18.0, r.top()), r.right_bottom());
-                if edge_cue(ui, right, "›", tl!("Scroll ribbon right"), &t) {
-                    next = Some(offset + step);
+                if offset > 1.0 {
+                    let left = Rect::from_min_max(r.left_top(), pos2(r.left() + 18.0, r.bottom()));
+                    if edge_cue(ui, left, "‹", tl!("Scroll ribbon left"), &t) {
+                        next = Some(offset - step);
+                    }
                 }
-            }
-            if let Some(x) = next {
-                ui.data_mut(|d| d.insert_temp(sent, x.clamp(0.0, overflow.max(0.0))));
-                ui.ctx().request_repaint();
-            }
-        });
+                if overflow - offset > 1.0 {
+                    let right = Rect::from_min_max(pos2(r.right() - 18.0, r.top()), r.right_bottom());
+                    if edge_cue(ui, right, "›", tl!("Scroll ribbon right"), &t) {
+                        next = Some(offset + step);
+                    }
+                }
+                if let Some(x) = next {
+                    ui.data_mut(|d| d.insert_temp(sent, x.clamp(0.0, overflow.max(0.0))));
+                    ui.ctx().request_repaint();
+                }
+            }),
+        );
 }
 
 /// Custom groups (Customize Ribbon, #379): up to three commands as large buttons, more as small
@@ -518,7 +546,7 @@ fn edge_cue(ui: &mut Ui, rect: Rect, glyph: &str, hint: &str, t: &Tokens) -> boo
 }
 
 fn stack(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.vertical(|ui| {
+    crate::rtl::vertical(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(1.0, 0.0);
         add(ui);
     });
@@ -572,7 +600,9 @@ pub(crate) fn mi_line(ui: &mut Ui, app: &mut WordApp, text: &str, look: crate::l
     let resp = mi_wide(ui, app, text, id, params, (text_w + LINE + 5.0 * pad).max(200.0));
     let color = if resp.enabled() { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
     let end = resp.rect.right() - pad;
-    crate::line_looks::paint(ui.painter(), end - LINE, end, resp.rect.center().y, look, color);
+    let y = resp.rect.y_range();
+    let at = crate::rtl::flip(resp.rect, Rect::from_x_y_ranges(end - LINE..=end, y));
+    crate::line_looks::paint(ui.painter(), at.left(), at.right(), at.center().y, look, color);
 }
 
 fn mi_button(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value) -> egui::Response {
@@ -1068,7 +1098,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     None,
                     |ui, app| {
                         let grid = doc4me_doc::props::Highlight::ALL;
-                        egui::Grid::new("hl").spacing(vec2(3.0, 3.0)).show(ui, |ui| {
+                        crate::rtl::Grid::new("hl").spacing(vec2(3.0, 3.0)).show(ui, |ui| {
                             for (i, h) in grid.iter().enumerate().skip(1) {
                                 let c = h.rgb().unwrap_or(doc4me_doc::Rgb::WHITE);
                                 let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
@@ -1409,13 +1439,13 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
                 }
             }
             items.truncate(30);
-            egui::Grid::new("syms").show(ui, |ui| {
+            crate::rtl::Grid::new("syms").show(ui, |ui| {
                 for (i, (c, font)) in items.iter().enumerate() {
                     let b = ui.button(egui::RichText::new(c).size(16.0));
-                    let b = b.on_hover_ui(|ui| {
+                    let b = b.on_hover_ui(crate::rtl::inside(|ui| {
                         let tip = c.chars().next().map(|c| crate::dialogs_insert::symbol_tip(c, font));
                         ui.label(tip.unwrap_or_default());
-                    });
+                    }));
                     if b.clicked() {
                         let params = if font.is_empty() { json!({"char": c}) } else { json!({"char": c, "font": font}) };
                         if app.run("insert.symbol", params).is_ok() {
@@ -1632,12 +1662,12 @@ fn gallery_pen(ui: &mut Ui, app: &mut WordApp, i: usize, pen: doc4me_engine::cmd
     if resp.clicked() {
         let _ = app.run(pen_command(pen.kind), json!({"color": pen.color.hex(), "width": pen.width}));
     }
-    resp.context_menu(|ui| {
+    resp.context_menu(crate::rtl::inside(|ui| {
         if crate::widgets::menu_choice(ui, tl!("Remove Pen")).clicked() {
             let _ = app.run("draw.removePen", json!({"index": i}));
             ui.close();
         }
-    });
+    }));
 }
 
 /// The Design tab's style set gallery in a box of its own, sized from its thumbnails and clipped
@@ -1656,7 +1686,11 @@ fn gap_label(ui: &mut Ui, text: egui::RichText) -> egui::Response {
 fn style_set_box(app: &mut WordApp, ui: &mut Ui) -> (Rect, Rect) {
     ui.add_space(4.0);
     let (gallery, _) = ui.allocate_exact_size(vec2(crate::previews::STYLE_SET_GALLERY_W, CONTENT_H), Sense::hover());
-    let mut gui = ui.new_child(egui::UiBuilder::new().max_rect(gallery).layout(egui::Layout::left_to_right(egui::Align::Min)));
+    let mut gui = ui.new_child(egui::UiBuilder::new().max_rect(gallery).layout(if crate::rtl::on() {
+        egui::Layout::right_to_left(egui::Align::Min)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Min)
+    }));
     gui.set_clip_rect(gallery.intersect(ui.clip_rect()));
     gui.spacing_mut().item_spacing = vec2(1.0, 1.0);
     crate::previews::style_set_gallery(app, &mut gui);
@@ -1788,7 +1822,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
         // labels and fields sit on shared columns, every field the same width.
         const FIELD: egui::Vec2 = egui::Vec2::new(64.0, 20.0);
         ui.spacing_mut().interact_size.y = FIELD.y;
-        egui::Grid::new("layout_para").spacing(vec2(4.0, 3.0)).min_row_height(FIELD.y).show(ui, |ui| {
+        crate::rtl::Grid::new("layout_para").spacing(vec2(4.0, 3.0)).min_row_height(FIELD.y).show(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Indent")).small().strong());
             ui.label("");
             gap_label(ui, egui::RichText::new(tl!("Spacing")).small().strong());
@@ -2605,7 +2639,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
     });
     group(ui, "Layouts", None, app, |ui, app| {
         let t = Tokens::get(ui.ctx());
-        egui::Grid::new("smart_art_layout_gallery").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("smart_art_layout_gallery").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
             for (k, layout) in SmartArtLayout::ALL.into_iter().enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(46.0, 31.0), Sense::click());
                 let on = g.layout == layout;
@@ -2634,6 +2668,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
                 let on = g.colors == colors;
                 let resp = ui.add(egui::Button::new(crate::dialogs_smart_art::colors_label(colors)).selected(on).min_size(vec2(200.0, 24.0)));
                 let sw = Rect::from_min_size(pos2(resp.rect.right() - 74.0, resp.rect.center().y - 6.0), vec2(66.0, 12.0));
+                let sw = crate::rtl::flip(resp.rect, sw);
                 crate::dialogs_smart_art::swatches(ui.painter(), sw, colors, &theme);
                 if resp.clicked() {
                     let _ = app.run("smartArt.colors", json!({"variant": colors.id()}));
@@ -3085,7 +3120,7 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
     let look = app.session.sel.focus.path.cell().and_then(|(tp, _, _)| app.session.doc.table(app.session.sel.focus.story, &tp).map(|t| t.props.look));
     group(ui, "Table Style Options", None, app, |ui, app| {
         let Some(l) = look else { return };
-        egui::Grid::new("look").show(ui, |ui| {
+        crate::rtl::Grid::new("look").show(ui, |ui| {
             for (row, items) in [
                 [("Header Row", "headerRow", l.header_row), ("First Column", "firstColumn", l.first_column)],
                 [("Total Row", "totalRow", l.total_row), ("Last Column", "lastColumn", l.last_column)],
@@ -3117,21 +3152,23 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
             .map(|s| (s.builtin, s.id.clone(), crate::i18n::style_name(s)))
             .collect();
         styles.sort_by_key(|(builtin, _, _)| *builtin);
-        egui::ScrollArea::horizontal().max_width(420.0).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let mut over = None;
-                for (_, id, name) in styles {
-                    let tile = crate::previews::table_style_tile(ui, app, &id, &name);
-                    if tile.clicked() {
-                        app.canvas.preview_spent = Some("table_styles");
-                        let _ = app.run("table.style", json!({"style": id}));
+        crate::rtl::boxed(ui, vec2(420.0, CONTENT_H), |ui| {
+            egui::ScrollArea::horizontal().max_width(420.0).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let mut over = None;
+                    for (_, id, name) in styles {
+                        let tile = crate::previews::table_style_tile(ui, app, &id, &name);
+                        if tile.clicked() {
+                            app.canvas.preview_spent = Some("table_styles");
+                            let _ = app.run("table.style", json!({"style": id}));
+                        }
+                        if tile.hovered() {
+                            over = Some(id);
+                        }
                     }
-                    if tile.hovered() {
-                        over = Some(id);
-                    }
-                }
-                crate::mini_toolbar::preview(app, "table_styles", None, over.map(|id| ("table.style", json!({"style": id}))));
-            });
+                    crate::mini_toolbar::preview(app, "table_styles", None, over.map(|id| ("table.style", json!({"style": id}))));
+                });
+            })
         });
         stack(ui, |ui| {
             let current = look.and_then(|_| {
@@ -3354,7 +3391,7 @@ fn table_layout(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Alignment", None, app, |ui, app| {
-        egui::Grid::new("cellalign").spacing(vec2(1.0, 1.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("cellalign").spacing(vec2(1.0, 1.0)).show(ui, |ui| {
             for row in [
                 [("topLeft", "Align Top Left"), ("topCenter", "Align Top Center"), ("topRight", "Align Top Right")],
                 [("centerLeft", "Align Center Left"), ("center", "Align Center"), ("centerRight", "Align Center Right")],

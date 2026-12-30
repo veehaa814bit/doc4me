@@ -4767,4 +4767,3 @@ spacing	Normal	Обычный
 	Use the printer's own settings	Использовать настройки принтера
 	whole cells can't be moved this way; use Cut or Copy, then Paste	Целые ячейки нельзя переместить этим способом: вырежьте или скопируйте их, затем вставьте
 	Item {n}	Пункт {n}
-	The window isn't laid out from right to left for {language} yet: buttons and panes stay on their usual sides. Use it anyway?	Окно пока не располагается справа налево для языка {language}: кнопки и области остаются на обычных местах. Всё равно использовать?

@@ -198,11 +198,14 @@ fn heading(ui: &mut Ui, s: &str) {
 /// A choice from `options` ((value, label)) in a drop-down.
 fn choice<T: PartialEq + Clone>(ui: &mut Ui, id: &str, value: &mut T, options: &[(T, &str)]) {
     let label = options.iter().find(|(v, _)| v == value).map(|(_, l)| tl!(l).to_string()).unwrap_or_default();
-    egui::ComboBox::from_id_salt(id).selected_text(label).width(150.0).show_ui(ui, |ui| {
-        for (v, l) in options {
-            ui.pick_value(value, v.clone(), tl!(l));
-        }
-    });
+    egui::ComboBox::from_id_salt(id).selected_text(label).width(150.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (v, l) in options {
+                ui.pick_value(value, v.clone(), tl!(l));
+            }
+        }),
+    );
 }
 
 const LEADERS: [(&str, &str); 4] = [("none", "(none)"), ("dot", "........"), ("hyphen", "--------"), ("underscore", "________")];
@@ -413,14 +416,17 @@ fn caption_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm) -> Next {
     ui.add(crate::widgets::text_line(&mut f.text).desired_width(300.0).hint_text(tl!("Caption text"))).labelled_by(label.id);
     ui.add_space(6.0);
     let mut then = None;
-    egui::Grid::new("cap_opts").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("cap_opts").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Label:"));
         let labels: Vec<(String, &str)> = f.labels.iter().map(|l| (l.clone(), l.as_str())).collect();
-        egui::ComboBox::from_id_salt("cap_label").selected_text(tl!(&f.label)).width(150.0).show_ui(ui, |ui| {
-            for (v, l) in &labels {
-                ui.pick_value(&mut f.label, v.clone(), tl!(l));
-            }
-        });
+        egui::ComboBox::from_id_salt("cap_label").selected_text(tl!(&f.label)).width(150.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (v, l) in &labels {
+                    ui.pick_value(&mut f.label, v.clone(), tl!(l));
+                }
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Position:"));
         choice(ui, "cap_pos", &mut f.position, &[("below".to_string(), "Below the item"), ("above".to_string(), "Above the item")]);
@@ -461,7 +467,7 @@ fn caption_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm) -> Next {
 }
 
 fn numbering_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm, was: &CaptionForm) -> Next {
-    egui::Grid::new("cap_num").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("cap_num").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Format:"));
         let opts: Vec<(String, &str)> = NUMBER_FORMATS.iter().map(|(v, l)| (v.to_string(), *l)).collect();
         choice(ui, "cap_fmt", &mut f.format, &opts);
@@ -469,15 +475,18 @@ fn numbering_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm, was: &Capti
     });
     ui.checkbox(&mut f.chapter, tl!("Add the chapter number"));
     ui.add_enabled_ui(f.chapter, |ui| {
-        egui::Grid::new("cap_chap").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("cap_chap").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
             ui.label(tl!("Chapters begin at:"));
             let opts: Vec<(u8, String)> = (1..=9u8).map(|l| (l, crate::i18n::fmt(tl!("Heading {n}"), &[("n", &l.to_string())]))).collect();
             let shown = opts.iter().find(|(l, _)| *l == f.chapter_level).map(|(_, s)| s.clone()).unwrap_or_default();
-            egui::ComboBox::from_id_salt("cap_level").selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                for (l, s) in &opts {
-                    ui.pick_value(&mut f.chapter_level, *l, s);
-                }
-            });
+            egui::ComboBox::from_id_salt("cap_level").selected_text(shown).width(150.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (l, s) in &opts {
+                        ui.pick_value(&mut f.chapter_level, *l, s);
+                    }
+                }),
+            );
             ui.end_row();
             ui.label(tl!("Separator:"));
             let opts: Vec<(String, &str)> = SEPARATORS.iter().map(|(v, l)| (v.to_string(), *l)).collect();
@@ -531,15 +540,18 @@ fn auto_caption_dialog(app: &WordApp, back: Option<CaptionForm>) -> RefsDialog {
 
 fn auto_caption_ui(app: &mut WordApp, ui: &mut Ui, rows: &mut [AutoCaptionRow], labels: &[String], back: &Option<Box<CaptionForm>>) -> Next {
     ui.label(tl!("Add caption when inserting:"));
-    egui::Grid::new("autocap").num_columns(3).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("autocap").num_columns(3).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         for r in rows.iter_mut() {
             ui.checkbox(&mut r.on, tl!(if r.object == "table" { "Table" } else { "Picture" }));
             ui.add_enabled_ui(r.on, |ui| {
-                egui::ComboBox::from_id_salt(("autocap_label", r.object.as_str())).selected_text(tl!(&r.label)).width(130.0).show_ui(ui, |ui| {
-                    for l in labels {
-                        ui.pick_value(&mut r.label, l.clone(), tl!(l));
-                    }
-                });
+                egui::ComboBox::from_id_salt(("autocap_label", r.object.as_str())).selected_text(tl!(&r.label)).width(130.0).show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for l in labels {
+                            ui.pick_value(&mut r.label, l.clone(), tl!(l));
+                        }
+                    }),
+                );
             });
             ui.add_enabled_ui(r.on, |ui| {
                 choice(
@@ -651,7 +663,7 @@ fn index_ui(app: &mut WordApp, ui: &mut Ui, f: &mut IndexForm) -> Next {
     };
     sample(ui, &lines, f.right_align, leader_char(&f.leader));
     ui.add_space(6.0);
-    egui::Grid::new("idx").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("idx").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Type:"));
         ui.horizontal(|ui| {
             ui.radio_value(&mut f.kind, "indented".to_string(), tl!("Indented"));
@@ -733,7 +745,7 @@ impl MarkForm {
 
 fn mark_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkForm) -> Next {
     heading(ui, "Index");
-    egui::Grid::new("xe").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("xe").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Main entry:"));
         ui.add(crate::widgets::text_line(&mut f.entry).desired_width(220.0));
         ui.end_row();
@@ -753,11 +765,14 @@ fn mark_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkForm) -> Next {
         });
         ui.add_enabled_ui(f.option == "range", |ui| {
             let opts: Vec<(String, &str)> = f.bookmarks.iter().map(|b| (b.clone(), b.as_str())).collect();
-            egui::ComboBox::from_id_salt("xe_bm").selected_text(f.bookmark.clone()).width(140.0).show_ui(ui, |ui| {
-                for (v, l) in &opts {
-                    ui.pick_value(&mut f.bookmark, v.clone(), *l);
-                }
-            });
+            egui::ComboBox::from_id_salt("xe_bm").selected_text(f.bookmark.clone()).width(140.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (v, l) in &opts {
+                        ui.pick_value(&mut f.bookmark, v.clone(), *l);
+                    }
+                }),
+            );
         });
     });
     heading(ui, "Page number style");
@@ -771,7 +786,7 @@ fn mark_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkForm) -> Next {
     let mut close = false;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
@@ -813,16 +828,19 @@ const TABLE_IDS: [&str; 26] =
     ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
 
 fn mark_toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkTocForm) -> Next {
-    egui::Grid::new("tc").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tc").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Entry:"));
         ui.add(crate::widgets::text_line(&mut f.entry).desired_width(240.0));
         ui.end_row();
         ui.label(tl!("Table identifier:"));
-        egui::ComboBox::from_id_salt("tc_id").selected_text(f.identifier.clone()).width(60.0).show_ui(ui, |ui| {
-            for id in TABLE_IDS {
-                ui.pick_value(&mut f.identifier, id.to_string(), id);
-            }
-        });
+        egui::ComboBox::from_id_salt("tc_id").selected_text(f.identifier.clone()).width(60.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for id in TABLE_IDS {
+                    ui.pick_value(&mut f.identifier, id.to_string(), id);
+                }
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Level:"));
         ui.add(egui::DragValue::new(&mut f.level).range(1..=9).clamp_existing_to_range(false));
@@ -834,7 +852,7 @@ fn mark_toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkTocForm) -> Next {
     let mut close = false;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
@@ -926,11 +944,14 @@ fn figures_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm) -> Next {
         ui.horizontal(|ui| {
             let label = ui.label(tl!("Caption label:"));
             let combo = egui::ComboBox::from_id_salt("tof_label").selected_text(tl!(f.label.as_str())).width(160.0);
-            let shown = combo.show_ui(ui, |ui| {
-                for l in &f.labels {
-                    ui.pick_value(&mut f.label, l.clone(), tl!(l.as_str()));
-                }
-            });
+            let shown = combo.show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for l in &f.labels {
+                        ui.pick_value(&mut f.label, l.clone(), tl!(l.as_str()));
+                    }
+                }),
+            );
             shown.response.labelled_by(label.id);
         });
         ui.checkbox(&mut f.include_label, tl!("Include label and number"));
@@ -969,24 +990,30 @@ fn figures_options_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm, was: 
             let mut names: Vec<String> =
                 app.session.doc.styles.styles.iter().filter(|s| s.kind == StyleKind::Paragraph && !s.hidden).map(|s| s.name.clone()).collect();
             names.sort_by_key(|n| n.to_lowercase());
-            egui::ComboBox::from_id_salt("tof_style").selected_text(f.style.clone()).width(160.0).show_ui(ui, |ui| {
-                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                    for n in names {
-                        ui.pick_value(&mut f.style, n.clone(), n);
-                    }
-                });
-            });
+            egui::ComboBox::from_id_salt("tof_style").selected_text(f.style.clone()).width(160.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                        for n in names {
+                            ui.pick_value(&mut f.style, n.clone(), n);
+                        }
+                    });
+                }),
+            );
         });
     });
     ui.horizontal(|ui| {
         ui.checkbox(&mut f.use_tc, tl!("Table entry fields"));
         ui.add_enabled_ui(f.use_tc, |ui| {
             ui.label(tl!("Table identifier:"));
-            egui::ComboBox::from_id_salt("tof_id").selected_text(f.identifier.clone()).width(60.0).show_ui(ui, |ui| {
-                for id in TABLE_IDS {
-                    ui.pick_value(&mut f.identifier, id.to_string(), id);
-                }
-            });
+            egui::ComboBox::from_id_salt("tof_id").selected_text(f.identifier.clone()).width(60.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for id in TABLE_IDS {
+                        ui.pick_value(&mut f.identifier, id.to_string(), id);
+                    }
+                }),
+            );
         });
     });
     let (ok, cancel) = buttons(ui, tl!("OK"));
@@ -1021,14 +1048,17 @@ fn categories(app: &mut WordApp) -> Vec<String> {
 
 fn category_combo(ui: &mut Ui, id: &str, value: &mut u8, names: &[String], all: bool) {
     let shown = if *value == 0 { tl!("All").to_string() } else { names.get(*value as usize - 1).cloned().unwrap_or_default() };
-    egui::ComboBox::from_id_salt(id).selected_text(shown).width(200.0).show_ui(ui, |ui| {
-        if all {
-            ui.pick_value(value, 0, tl!("All"));
-        }
-        for (i, n) in names.iter().enumerate() {
-            ui.pick_value(value, i as u8 + 1, n.as_str());
-        }
-    });
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width(200.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            if all {
+                ui.pick_value(value, 0, tl!("All"));
+            }
+            for (i, n) in names.iter().enumerate() {
+                ui.pick_value(value, i as u8 + 1, n.as_str());
+            }
+        }),
+    );
 }
 
 fn authorities_ui(app: &mut WordApp, ui: &mut Ui, f: &mut AuthoritiesForm) -> Next {
@@ -1078,7 +1108,7 @@ impl MarkCitationForm {
 
 fn mark_citation_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkCitationForm) -> Next {
     let names = categories(app);
-    egui::Grid::new("ta").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ta").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Long citation:"));
         ui.add(crate::widgets::text_line(&mut f.long).desired_width(260.0));
         ui.end_row();
@@ -1102,7 +1132,7 @@ fn mark_citation_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkCitationForm) ->
     let mut close = false;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
@@ -1279,7 +1309,7 @@ fn toc_options_ui(_app: &mut WordApp, ui: &mut Ui, f: &mut TocForm, was: &TocFor
     ui.checkbox(&mut f.heading_styles, crate::i18n::fmt(tl!("Heading styles (levels 1–{n})"), &[("n", &f.levels.to_string())]));
     ui.label(tl!("Other styles and their TOC level:"));
     egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
-        egui::Grid::new("toc_styles").num_columns(2).spacing(vec2(10.0, 3.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("toc_styles").num_columns(2).spacing(vec2(10.0, 3.0)).show(ui, |ui| {
             for (name, level) in f.style_levels.iter_mut() {
                 ui.label(name.as_str());
                 ui.add(
@@ -1495,14 +1525,17 @@ impl SourceForm {
 }
 
 fn source_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SourceForm) -> Next {
-    egui::Grid::new("src").num_columns(2).spacing(vec2(10.0, 5.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("src").num_columns(2).spacing(vec2(10.0, 5.0)).show(ui, |ui| {
         ui.label(tl!("Source type:"));
         let shown = SOURCE_TYPES.iter().find(|(k, ..)| *k == f.source.kind).map(|(_, l, _)| tl!(l).to_string()).unwrap_or_default();
-        egui::ComboBox::from_id_salt("src_kind").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-            for (k, l, _) in SOURCE_TYPES {
-                ui.pick_value(&mut f.source.kind, k.to_string(), tl!(l));
-            }
-        });
+        egui::ComboBox::from_id_salt("src_kind").selected_text(shown).width(200.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (k, l, _) in SOURCE_TYPES {
+                    ui.pick_value(&mut f.source.kind, k.to_string(), tl!(l));
+                }
+            }),
+        );
         ui.end_row();
         let edit = f.edit;
         for (key, label) in f.fields() {
@@ -1612,7 +1645,7 @@ fn sources_ui(app: &mut WordApp, ui: &mut Ui, selected: &mut Option<usize>) -> N
     });
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 next = Next::Close;
             }

@@ -4766,4 +4766,3 @@ spacing	Normal	Normal
 	Use the printer's own settings	Yazıcının kendi ayarlarını kullan
 	whole cells can't be moved this way; use Cut or Copy, then Paste	Tüm hücreler bu yolla taşınamaz; Kes veya Kopyala'yı, ardından Yapıştır'ı kullanın
 	Item {n}	{n}. öğe
-	The window isn't laid out from right to left for {language} yet: buttons and panes stay on their usual sides. Use it anyway?	Pencere {language} için henüz sağdan sola yerleştirilmiyor: düğmeler ve bölmeler her zamanki yerlerinde kalır. Yine de kullanılsın mı?

@@ -157,67 +157,72 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .show(ctx, |ui| {
-            let Some(store) = app.addins_store.as_mut() else { return };
-            ui.set_width(560.0);
-            ui.horizontal(|ui| {
-                ui.pick_value(&mut store.mine, false, tl!("Store"));
-                ui.pick_value(&mut store.mine, true, tl!("My Add-ins"));
-            });
-            ui.separator();
-            egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
-                if !store.mine {
-                    if store.catalog.is_some() {
-                        ui.add(egui::Spinner::new());
-                    }
-                    for e in &store.entries {
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(420.0);
-                                ui.label(egui::RichText::new(&e.name).strong());
-                                ui.label(&e.description);
-                                ui.label(egui::RichText::new(format!("{} · {} · {}", e.author, e.license, e.version)).small().color(t.text_dim));
-                            });
-                            let have = installed_ids.contains(&e.id);
-                            let label = if have { tl!("Added") } else { tl!("Add") };
-                            if ui.add_enabled(!have && store.adding.is_none(), egui::Button::new(label)).clicked() {
-                                add = Some(e.clone());
-                            }
-                        });
-                        ui.separator();
-                    }
-                } else if mine_list.is_empty() {
-                    ui.label(egui::RichText::new(tl!("No add-ins yet. Add one from the Store.")).color(t.text_dim));
-                } else {
-                    for (id, name, macros) in &mine_list {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(name).strong());
-                            if ui.small_button(tl!("Remove")).clicked() {
-                                drop_id = Some(id.clone());
-                            }
-                        });
-                        for (key, shown) in macros {
-                            ui.horizontal(|ui| {
-                                ui.add_space(12.0);
-                                if ui.small_button(tl!("Run")).clicked() {
-                                    run = Some(key.clone());
-                                }
-                                ui.label(shown);
-                            });
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                let Some(store) = app.addins_store.as_mut() else { return };
+                ui.set_width(560.0);
+                ui.horizontal(|ui| {
+                    ui.pick_value(&mut store.mine, false, tl!("Store"));
+                    ui.pick_value(&mut store.mine, true, tl!("My Add-ins"));
+                });
+                ui.separator();
+                egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
+                    if !store.mine {
+                        if store.catalog.is_some() {
+                            ui.add(egui::Spinner::new());
                         }
-                        ui.separator();
+                        for e in &store.entries {
+                            ui.horizontal(|ui| {
+                                crate::rtl::vertical(ui, |ui| {
+                                    ui.set_width(420.0);
+                                    ui.label(egui::RichText::new(&e.name).strong());
+                                    ui.label(&e.description);
+                                    ui.label(egui::RichText::new(format!("{} · {} · {}", e.author, e.license, e.version)).small().color(t.text_dim));
+                                });
+                                let have = installed_ids.contains(&e.id);
+                                let label = if have { tl!("Added") } else { tl!("Add") };
+                                if ui.add_enabled(!have && store.adding.is_none(), egui::Button::new(label)).clicked() {
+                                    add = Some(e.clone());
+                                }
+                            });
+                            ui.separator();
+                        }
+                    } else if mine_list.is_empty() {
+                        ui.label(egui::RichText::new(tl!("No add-ins yet. Add one from the Store.")).color(t.text_dim));
+                    } else {
+                        for (id, name, macros) in &mine_list {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(name).strong());
+                                if ui.small_button(tl!("Remove")).clicked() {
+                                    drop_id = Some(id.clone());
+                                }
+                            });
+                            for (key, shown) in macros {
+                                ui.horizontal(|ui| {
+                                    ui.add_space(12.0);
+                                    if ui.small_button(tl!("Run")).clicked() {
+                                        run = Some(key.clone());
+                                    }
+                                    ui.label(shown);
+                                });
+                            }
+                            ui.separator();
+                        }
                     }
+                });
+                if let Some(m) = &store.message {
+                    ui.label(egui::RichText::new(m).color(t.text_dim));
                 }
-            });
-            if let Some(m) = &store.message {
-                ui.label(egui::RichText::new(m).color(t.text_dim));
-            }
-            ui.label(
-                egui::RichText::new(tl!("Doc4Me add-ins are free packs of macros from Doc4Me's add-in catalog. They can only edit the document."))
+                ui.label(
+                    egui::RichText::new(tl!(
+                        "Doc4Me add-ins are free packs of macros from Doc4Me's add-in catalog. They can only edit the document."
+                    ))
                     .small()
                     .color(t.text_dim),
-            );
-        });
+                );
+            }),
+        );
     if window.is_some_and(|w| crate::dialog_keys::escape_leaves(ctx, w.response.layer_id)) {
         open = false;
     }

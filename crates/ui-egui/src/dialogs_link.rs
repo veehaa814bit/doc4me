@@ -212,7 +212,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui, f: &mut LinkForm) -> bool {
     });
     ui.add_space(4.0);
     let mut changed = false;
-    egui::Grid::new("lnk").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("lnk").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         let mut field = |ui: &mut Ui, label: &str, text: &mut String, on: bool| {
             ui.label(tl!(label));
             let r = ui.add_enabled(on, text_line(text).desired_width(340.0));

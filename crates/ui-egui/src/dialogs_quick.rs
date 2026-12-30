@@ -162,8 +162,8 @@ impl DateTimeForm {
 
 pub fn date_time_ui(app: &mut WordApp, ui: &mut Ui, f: &mut DateTimeForm) -> bool {
     ui.set_min_width(420.0);
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(230.0);
             ui.label(tl!("Date formats:"));
             egui::Frame::new().stroke(ui.visuals().widgets.noninteractive.bg_stroke).inner_margin(2.0).show(ui, |ui| {
@@ -178,16 +178,19 @@ pub fn date_time_ui(app: &mut WordApp, ui: &mut Ui, f: &mut DateTimeForm) -> boo
             });
         });
         ui.add_space(12.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Language"));
             let shown = LANGUAGES.iter().find(|(t, _)| *t == f.language).map_or("", |(_, n)| n);
-            egui::ComboBox::from_id_salt("date_language").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-                for (tag, name) in LANGUAGES {
-                    if ui.pick_label(f.language == tag, name).clicked() {
-                        f.choose_language(tag);
+            egui::ComboBox::from_id_salt("date_language").selected_text(shown).width(170.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (tag, name) in LANGUAGES {
+                        if ui.pick_label(f.language == tag, name).clicked() {
+                            f.choose_language(tag);
+                        }
                     }
-                }
-            });
+                }),
+            );
             ui.add_space(8.0);
             let label = ui.label(tl!("Custom format"));
             let field = ui.add(crate::widgets::text_line(&mut f.format).char_limit(120).desired_width(170.0)).labelled_by(label.id);
@@ -288,31 +291,37 @@ pub fn cross_ref_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CrossRefForm) -> boo
         types.push((format!("label:{label}"), label));
     }
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Reference type:"));
             let shown = types.iter().find(|(v, _)| *v == f.to).map(|(_, l)| l.clone()).unwrap_or_default();
-            egui::ComboBox::from_id_salt("reference_type").selected_text(shown).width(180.0).show_ui(ui, |ui| {
-                for (value, label) in &types {
-                    if ui.pick_label(f.to == *value, label.as_str()).clicked() {
-                        f.to = value.clone();
-                        f.message.clear();
+            egui::ComboBox::from_id_salt("reference_type").selected_text(shown).width(180.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (value, label) in &types {
+                        if ui.pick_label(f.to == *value, label.as_str()).clicked() {
+                            f.to = value.clone();
+                            f.message.clear();
+                        }
                     }
-                }
-            });
+                }),
+            );
         });
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Insert reference to:"));
             if !f.shows().iter().any(|(v, _)| *v == f.show) {
                 f.show = "text".into();
             }
             let shown = f.shows().iter().find(|(v, _)| *v == f.show).map(|(_, l)| tl!(l)).unwrap_or_default();
-            egui::ComboBox::from_id_salt("reference_show").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                for (value, label) in f.shows() {
-                    if ui.pick_label(f.show == *value, tl!(label)).clicked() {
-                        f.show = (*value).to_string();
+            egui::ComboBox::from_id_salt("reference_show").selected_text(shown).width(200.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (value, label) in f.shows() {
+                        if ui.pick_label(f.show == *value, tl!(label)).clicked() {
+                            f.show = (*value).to_string();
+                        }
                     }
-                }
-            });
+                }),
+            );
         });
     });
     f.refresh(app);
@@ -343,7 +352,7 @@ pub fn cross_ref_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CrossRefForm) -> boo
     }
     let mut close = false;
     ui.add_space(8.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
         close = ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
         let params = f.params();
         let insert = ui.add_enabled(params.is_some(), crate::widgets::primary_button(ui, tl!("Insert"))).clicked()
@@ -446,7 +455,7 @@ pub fn cell_margins_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CellMarginsForm) 
     ui.set_min_width(240.0);
     let unit = app.session.units();
     let k = unit.pt_per_unit();
-    egui::Grid::new("cell_margins").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+    crate::rtl::Grid::new("cell_margins").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         for ((_, name), margin) in SIDES.iter().zip(f.margins.iter_mut()) {
             let label = ui.label(tl!(name));
             let mut v = *margin / k;

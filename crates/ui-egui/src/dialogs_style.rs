@@ -804,10 +804,10 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
     // A fixed area, so the window keeps its size from page to page (a separator here grew to the
     // whole screen's height).
     const PAGE_H: f32 = 400.0;
-    ui.allocate_ui_with_layout(vec2(760.0, PAGE_H), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+    ui.allocate_ui_with_layout(vec2(760.0, PAGE_H), crate::rtl::along(ui, egui::Align::Min), |ui| {
         ui.set_height(PAGE_H);
         // The pages.
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(150.0);
             for (id, name, icon) in
                 PAGES.iter().filter(|(id, _, _)| !f.character || matches!(*id, "general" | "font" | "effects" | "position" | "highlight"))
@@ -823,11 +823,11 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
                 });
             }
         });
-        let x = ui.cursor().min.x + 4.0;
+        let x = if crate::rtl::on() { ui.cursor().max.x - 4.0 } else { ui.cursor().min.x + 4.0 };
         let top = ui.cursor().min.y;
         ui.painter().vline(x, top..=top + PAGE_H, ui.visuals().widgets.noninteractive.bg_stroke);
         ui.add_space(12.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(590.0);
             match f.page.as_str() {
                 "font" => font_page(app, ui, f),
@@ -882,17 +882,20 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let paragraph = !f.character;
-        ui.menu_button(tl!("Format"), |ui| {
-            for (label, which, para_only) in crate::style_format::ITEMS {
-                if ui.add_enabled(paragraph || !para_only, egui::Button::new(tl!(label))).clicked() {
-                    format = Some(which);
-                    ui.close();
+        ui.menu_button(
+            tl!("Format"),
+            crate::rtl::inside(|ui| {
+                for (label, which, para_only) in crate::style_format::ITEMS {
+                    if ui.add_enabled(paragraph || !para_only, egui::Button::new(tl!(label))).clicked() {
+                        format = Some(which);
+                        ui.close();
+                    }
                 }
-            }
-        });
+            }),
+        );
         reset = ui.button(tl!("Reset")).clicked();
         reset_parent = ui.button(tl!("Reset to Parent")).clicked();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
             apply = ui.button(tl!("Apply")).clicked();
             ok = crate::dialog_keys::answered(&ui.add(crate::widgets::primary_button(ui, tl!("OK"))));
@@ -973,7 +976,7 @@ fn style_display_name(app: &WordApp, f: &StyleForm) -> String {
 
 fn general_page(app: &WordApp, ui: &mut Ui, f: &mut StyleForm) {
     heading(ui, "Style");
-    egui::Grid::new("ms_general").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_general").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Name:"));
         let mut display_name = style_display_name(app, f);
         if ui.add(egui::TextEdit::singleline(&mut display_name).desired_width(300.0)).changed() {
@@ -983,22 +986,28 @@ fn general_page(app: &WordApp, ui: &mut Ui, f: &mut StyleForm) {
         let named = |id: &str| f.styles.iter().find(|(s, _)| s == id).map(|(_, n)| n.clone());
         ui.label(tl!("Based on:"));
         let shown = named(&f.based_on).unwrap_or_else(|| tl!("(no style)").to_string());
-        egui::ComboBox::from_id_salt("ms_based").selected_text(shown).width(300.0).show_ui(ui, |ui| {
-            ui.steady_value(&mut f.based_on, String::new(), tl!("(no style)"));
-            for (id, name) in &f.styles {
-                ui.steady_value(&mut f.based_on, id.clone(), name);
-            }
-        });
+        egui::ComboBox::from_id_salt("ms_based").selected_text(shown).width(300.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.steady_value(&mut f.based_on, String::new(), tl!("(no style)"));
+                for (id, name) in &f.styles {
+                    ui.steady_value(&mut f.based_on, id.clone(), name);
+                }
+            }),
+        );
         ui.end_row();
         if !f.character {
             ui.label(tl!("Style for following paragraph:"));
             let shown = if f.next.is_empty() || f.next == f.id { display_name.clone() } else { named(&f.next).unwrap_or_else(|| f.next.clone()) };
-            egui::ComboBox::from_id_salt("ms_next").selected_text(shown).width(300.0).show_ui(ui, |ui| {
-                ui.steady_value(&mut f.next, f.id.clone(), &display_name);
-                for (id, name) in &f.styles {
-                    ui.steady_value(&mut f.next, id.clone(), name);
-                }
-            });
+            egui::ComboBox::from_id_salt("ms_next").selected_text(shown).width(300.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    ui.steady_value(&mut f.next, f.id.clone(), &display_name);
+                    for (id, name) in &f.styles {
+                        ui.steady_value(&mut f.next, id.clone(), name);
+                    }
+                }),
+            );
             ui.end_row();
         }
         ui.label(tl!("Style type:"));
@@ -1011,9 +1020,9 @@ fn font_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
     let fams = app.previews.families();
     let prev = app.previews.font_preview_fn();
     let mut column = |ui: &mut Ui, title: &str, salt: &str, font: &mut String, size: &mut f32, bold: &mut bool, italic: &mut bool| {
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             heading(ui, title);
-            egui::Grid::new(salt).num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
+            crate::rtl::Grid::new(salt).num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
                 ui.label(tl!("Font:"));
                 let shown = app.previews.font_shown(font);
                 if let Some(pick) = crate::widgets::font_combo(ui, &format!("{salt}_font"), 190.0, &shown, &fams, Some(&*prev)) {
@@ -1038,7 +1047,7 @@ fn font_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
             });
         });
     };
-    ui.horizontal_top(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
         column(ui, "Latin text", "ms_latin", &mut f.font, &mut f.size, &mut f.bold, &mut f.italic);
         ui.add_space(16.0);
         column(ui, "Thai text (complex script)", "ms_thai", &mut f.font_cs, &mut f.size_cs, &mut f.bold_cs, &mut f.italic_cs);
@@ -1051,7 +1060,7 @@ fn font_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
     }
     // No East Asian font box (owner, 2026-11-25: no East Asian support); the style keeps
     // whatever East Asian font its file has.
-    egui::Grid::new("ms_color").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_color").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Font color:"));
         let theme = app.session.doc.settings.theme_colors.clone();
         crate::dialogs::color_field(ui, tl!("Font color:"), &theme, &mut f.color, "Automatic", "auto");
@@ -1061,7 +1070,7 @@ fn font_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
 
 fn effects_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
     heading(ui, "Underline");
-    egui::Grid::new("ms_underline").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_underline").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Style:"));
         crate::line_looks::names(ui, egui::Id::unique("ms_ul"), 140.0, &mut f.underline, &UNDERLINES);
         ui.end_row();
@@ -1071,7 +1080,7 @@ fn effects_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
         ui.end_row();
     });
     heading(ui, "Effects");
-    egui::Grid::new("ms_fx").num_columns(3).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_fx").num_columns(3).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
         if ui.checkbox(&mut f.strike, tl!("Strikethrough")).changed() && f.strike {
             f.double_strike = false;
         }
@@ -1110,7 +1119,7 @@ fn effects_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
 
 fn position_page(ui: &mut Ui, f: &mut StyleForm) {
     heading(ui, "Position");
-    egui::Grid::new("ms_pos").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_pos").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Raise (+) or lower (−) by (pt):"));
         ui.add(crate::numfield::NumField::new(&mut f.raise).range(-1584.0..=1584.0).speed(0.5).max_decimals(1));
         ui.end_row();
@@ -1119,7 +1128,7 @@ fn position_page(ui: &mut Ui, f: &mut StyleForm) {
         ui.end_row();
     });
     heading(ui, "Spacing");
-    egui::Grid::new("ms_charsp").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_charsp").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Character spacing (pt):"));
         ui.add(crate::numfield::NumField::new(&mut f.spacing).speed(0.1).range(-1584.0..=1584.0).spinner());
         ui.end_row();
@@ -1132,9 +1141,9 @@ fn position_page(ui: &mut Ui, f: &mut StyleForm) {
 fn tabs_page(ui: &mut Ui, f: &mut StyleForm) {
     let unit = crate::options::unit();
     heading(ui, "Tab stops");
-    ui.horizontal_top(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
         // The stops, by position; one is edited on the right.
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(150.0);
             egui::ScrollArea::vertical().id_salt("ms_tabs").max_height(220.0).show(ui, |ui| {
                 if f.tabs.is_empty() {
@@ -1165,7 +1174,7 @@ fn tabs_page(ui: &mut Ui, f: &mut StyleForm) {
         });
         ui.add_space(16.0);
         let Some((pos, align, leader)) = f.tabs.get_mut(f.tab) else { return };
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(tl!("Position:"));
                 ui.add(crate::numfield::NumField::new(pos).speed(0.01).range(0.0..=22.0 * 72.0 / unit.pt_per_unit()).measure(unit).max_decimals(2));
@@ -1202,7 +1211,7 @@ fn indents_page(ui: &mut Ui, f: &mut StyleForm) {
             .max_decimals(2)
     }
     heading(ui, "Indentation");
-    egui::Grid::new("ms_indent").num_columns(4).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_indent").num_columns(4).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Left:"));
         ui.add(len(&mut f.left, unit));
         ui.label(tl!("Right:"));
@@ -1222,18 +1231,21 @@ fn indents_page(ui: &mut Ui, f: &mut StyleForm) {
             "hanging" => tl!("Hanging"),
             _ => tl!("(none)"),
         };
-        egui::ComboBox::from_id_salt("ms_special").selected_text(label(special)).show_ui(ui, |ui| {
-            for s in ["none", "first", "hanging"] {
-                if ui.steady_label(s == special, label(s)).clicked() {
-                    let by = if f.first == 0.0 { 36.0 / unit.pt_per_unit() } else { f.first.abs() };
-                    f.first = match s {
-                        "first" => by,
-                        "hanging" => -by,
-                        _ => 0.0,
-                    };
+        egui::ComboBox::from_id_salt("ms_special").selected_text(label(special)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for s in ["none", "first", "hanging"] {
+                    if ui.steady_label(s == special, label(s)).clicked() {
+                        let by = if f.first == 0.0 { 36.0 / unit.pt_per_unit() } else { f.first.abs() };
+                        f.first = match s {
+                            "first" => by,
+                            "hanging" => -by,
+                            _ => 0.0,
+                        };
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.label(tl!("By:"));
         let mut by = f.first.abs();
         if ui.add_enabled(special != "none", len(&mut by, unit)).changed() {
@@ -1242,7 +1254,7 @@ fn indents_page(ui: &mut Ui, f: &mut StyleForm) {
         ui.end_row();
     });
     heading(ui, "Spacing");
-    egui::Grid::new("ms_spacing").num_columns(4).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_spacing").num_columns(4).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Before (pt):"));
         ui.add(crate::numfield::NumField::new(&mut f.before).range(0.0..=1584.0).speed(0.5));
         ui.label(tl!("Line spacing:"));
@@ -1252,11 +1264,14 @@ fn indents_page(ui: &mut Ui, f: &mut StyleForm) {
             _ => tl!("Multiple"),
         };
         let before = f.line_rule.clone();
-        egui::ComboBox::from_id_salt("ms_line_rule").selected_text(rule(&f.line_rule)).show_ui(ui, |ui| {
-            for s in ["multiple", "atLeast", "exactly"] {
-                ui.steady_value(&mut f.line_rule, s.to_string(), rule(s));
-            }
-        });
+        egui::ComboBox::from_id_salt("ms_line_rule").selected_text(rule(&f.line_rule)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for s in ["multiple", "atLeast", "exactly"] {
+                    ui.steady_value(&mut f.line_rule, s.to_string(), rule(s));
+                }
+            }),
+        );
         if f.line_rule != before {
             // Lines for Multiple, points for the others: a sensible start for each.
             f.line = if f.line_rule == "multiple" { 1.0 } else { 12.0 };
@@ -1292,7 +1307,7 @@ fn borders_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
             (f.border_top, f.border_bottom, f.border_left, f.border_right) = (true, true, true, true);
         }
     });
-    egui::Grid::new("ms_sides").num_columns(3).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_sides").num_columns(3).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
         ui.checkbox(&mut f.border_top, tl!("Top"));
         ui.checkbox(&mut f.border_bottom, tl!("Bottom"));
         ui.checkbox(&mut f.border_between, tl!("Between paragraphs"));
@@ -1301,7 +1316,7 @@ fn borders_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
         ui.checkbox(&mut f.border_right, tl!("Right"));
         ui.end_row();
     });
-    egui::Grid::new("ms_line").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_line").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Style:"));
         crate::line_looks::names(ui, egui::Id::unique("ms_line_style"), 140.0, &mut f.border_style, &LINES);
         ui.end_row();
@@ -1317,7 +1332,7 @@ fn borders_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
         ui.end_row();
     });
     heading(ui, "Shading");
-    egui::Grid::new("ms_shade").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_shade").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Fill:"));
         let theme = app.session.doc.settings.theme_colors.clone();
         crate::dialogs::color_field(ui, tl!("Fill:"), &theme, &mut f.shading, "No Color", "");
@@ -1328,12 +1343,15 @@ fn borders_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
 fn numbering_page(ui: &mut Ui, f: &mut StyleForm) {
     heading(ui, "Outline level");
     let selected = if f.outline_level == 9 { tl!("Body text").to_string() } else { format!("{} {}", tl!("Level"), f.outline_level + 1) };
-    egui::ComboBox::from_id_salt("ms_outline_level").selected_text(selected).show_ui(ui, |ui| {
-        ui.steady_value(&mut f.outline_level, 9, tl!("Body text"));
-        for level in 0..9 {
-            ui.steady_value(&mut f.outline_level, level, format!("{} {}", tl!("Level"), level + 1));
-        }
-    });
+    egui::ComboBox::from_id_salt("ms_outline_level").selected_text(selected).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            ui.steady_value(&mut f.outline_level, 9, tl!("Body text"));
+            for level in 0..9 {
+                ui.steady_value(&mut f.outline_level, level, format!("{} {}", tl!("Level"), level + 1));
+            }
+        }),
+    );
     heading(ui, "Numbering");
     ui.label(tl!("Number paragraphs in this style with:"));
     let shown = if f.list.is_empty() {
@@ -1343,24 +1361,30 @@ fn numbering_page(ui: &mut Ui, f: &mut StyleForm) {
     } else {
         f.lists.iter().find(|(id, _)| *id == f.list).map_or(f.list.clone(), |(_, s)| s.clone())
     };
-    egui::ComboBox::from_id_salt("ms_list").selected_text(shown).width(360.0).show_ui(ui, |ui| {
-        ui.steady_value(&mut f.list, String::new(), tl!("(no numbering)"));
-        for (id, sample) in &f.lists {
-            ui.steady_value(&mut f.list, id.clone(), sample);
-        }
-        for (k, sample) in NEW_LISTS {
-            ui.steady_value(&mut f.list, format!("kind:{k}"), crate::i18n::fmt(tl!("New list: {sample}"), &[("sample", sample)]));
-        }
-    });
+    egui::ComboBox::from_id_salt("ms_list").selected_text(shown).width(360.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            ui.steady_value(&mut f.list, String::new(), tl!("(no numbering)"));
+            for (id, sample) in &f.lists {
+                ui.steady_value(&mut f.list, id.clone(), sample);
+            }
+            for (k, sample) in NEW_LISTS {
+                ui.steady_value(&mut f.list, format!("kind:{k}"), crate::i18n::fmt(tl!("New list: {sample}"), &[("sample", sample)]));
+            }
+        }),
+    );
     ui.add_space(6.0);
     ui.add_enabled_ui(!f.list.is_empty(), |ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Level:"));
-            egui::ComboBox::from_id_salt("ms_list_level").selected_text(f.list_level.to_string()).show_ui(ui, |ui| {
-                for l in 1..=9u8 {
-                    ui.steady_value(&mut f.list_level, l, l.to_string());
-                }
-            });
+            egui::ComboBox::from_id_salt("ms_list_level").selected_text(f.list_level.to_string()).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for l in 1..=9u8 {
+                        ui.steady_value(&mut f.list_level, l, l.to_string());
+                    }
+                }),
+            );
         });
     });
     ui.add_space(6.0);
@@ -1372,7 +1396,7 @@ fn highlight_page(ui: &mut Ui, f: &mut StyleForm) {
     if ui.steady_label(f.highlight == Highlight::None, tl!("No Color")).clicked() {
         f.highlight = Highlight::None;
     }
-    egui::Grid::new("ms_highlight").spacing(vec2(4.0, 4.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_highlight").spacing(vec2(4.0, 4.0)).show(ui, |ui| {
         for (index, highlight) in Highlight::ALL.iter().enumerate().skip(1) {
             if let Some(color) = highlight.rgb() {
                 let (rect, response) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
@@ -1393,7 +1417,7 @@ fn highlight_page(ui: &mut Ui, f: &mut StyleForm) {
 
 fn area_page(app: &WordApp, ui: &mut Ui, f: &mut StyleForm) {
     heading(ui, "Area");
-    egui::Grid::new("ms_area").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("ms_area").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Fill:"));
         let theme = app.session.doc.settings.theme_colors.clone();
         crate::dialogs::color_field(ui, tl!("Fill:"), &theme, &mut f.shading, "No Color", "");

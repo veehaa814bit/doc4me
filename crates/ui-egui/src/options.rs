@@ -179,8 +179,8 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
     ui.label(RichText::new(tl!("Options")).font(semibold(26.0)));
     ui.add_space(16.0);
     let current = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(170.0);
             for id in PANES {
                 let label = tl!(pane_label(id));
@@ -193,7 +193,13 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
                     ui.painter().rect_filled(r, 4.0, t.hover);
                 }
                 let font = if active { semibold(14.0) } else { crate::theme::regular(14.0) };
-                ui.painter().text(egui::pos2(r.min.x + 12.0, r.center().y), egui::Align2::LEFT_CENTER, label, font, t.text);
+                ui.painter().text(
+                    crate::rtl::flip_pos(r, egui::pos2(r.min.x + 12.0, r.center().y)),
+                    crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                    label,
+                    font,
+                    t.text,
+                );
                 if resp.clicked() {
                     app.ui.options_pane = id.to_string();
                 }
@@ -203,7 +209,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
         let (line, _) = ui.allocate_exact_size(vec2(1.0, 420.0), egui::Sense::hover());
         ui.painter().rect_filled(line, 0.0, t.border);
         ui.add_space(20.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_max_width(640.0);
             match current.as_str() {
                 "display" => display(app, ui),
@@ -294,7 +300,7 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     }
     ui.add_space(8.0);
     section(ui, "Personalize");
-    egui::Grid::new("options_user").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_user").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("User name:"));
         // Protection lets people into parts of the document by this name.
         let free = !doc4me_engine::cmd::protect::enforced(&app.session.doc);
@@ -332,24 +338,30 @@ fn new_document_font(app: &mut WordApp, ui: &mut Ui) {
     };
     let families = app.previews.families();
     let shown = |value: f32| if value.fract() == 0.0 { format!("{}", value as i32) } else { format!("{value}") };
-    egui::Grid::new("options_new_document_font").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_new_document_font").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Default font:"));
-        egui::ComboBox::from_id_salt("options_default_font").selected_text(&font).width(220.0).height(320.0).show_ui(ui, |ui| {
-            for family in &families {
-                if ui.pick_label(family.eq_ignore_ascii_case(&font), family).clicked() {
-                    set(app, json!({"defaultFont": family}));
+        egui::ComboBox::from_id_salt("options_default_font").selected_text(&font).width(220.0).height(320.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for family in &families {
+                    if ui.pick_label(family.eq_ignore_ascii_case(&font), family).clicked() {
+                        set(app, json!({"defaultFont": family}));
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Font size:"));
-        egui::ComboBox::from_id_salt("options_default_font_size").selected_text(shown(size)).width(80.0).show_ui(ui, |ui| {
-            for value in DEFAULT_FONT_SIZES {
-                if ui.pick_label(value == size, shown(value)).clicked() {
-                    set(app, json!({"defaultFontSize": value}));
+        egui::ComboBox::from_id_salt("options_default_font_size").selected_text(shown(size)).width(80.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for value in DEFAULT_FONT_SIZES {
+                    if ui.pick_label(value == size, shown(value)).clicked() {
+                        set(app, json!({"defaultFontSize": value}));
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
     });
     if chosen && ui.button(tl!("Use Doc4Me's default font")).clicked() {
@@ -357,14 +369,17 @@ fn new_document_font(app: &mut WordApp, ui: &mut Ui) {
     }
     // Everything Set As Default saved, once the question under the button is answered.
     if app.session.normal_store.is_some() {
-        let reset = ui.menu_button(tl!("Reset"), |ui| {
-            note(ui, "Applies to new blank documents. Open documents and templates keep their own fonts.");
-            let yes = ui.button(tl!("Reset")).clicked();
-            if yes {
-                ui.close();
-            }
-            yes
-        });
+        let reset = ui.menu_button(
+            tl!("Reset"),
+            crate::rtl::inside(|ui| {
+                note(ui, "Applies to new blank documents. Open documents and templates keep their own fonts.");
+                let yes = ui.button(tl!("Reset")).clicked();
+                if yes {
+                    ui.close();
+                }
+                yes
+            }),
+        );
         if reset.inner == Some(true)
             && let Err(e) = app.run("defaults.reset", json!({}))
         {
@@ -408,7 +423,7 @@ fn typography(app: &mut WordApp, ui: &mut Ui) {
         }
     });
     let custom = level == "custom";
-    egui::Grid::new("options_kinsoku").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_kinsoku").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         for (label, key) in [("Cannot start a line:", "noLineStart"), ("Cannot end a line:", "noLineEnd")] {
             ui.label(tl!(label));
             let current = text(key);
@@ -479,21 +494,24 @@ fn default_zoom_picker(app: &mut WordApp, ui: &mut Ui) {
         egui::ComboBox::from_id_salt("default_zoom")
             .selected_text(shown)
             .width(170.0)
-            .show_ui(ui, |ui| {
-                if ui.pick_label(zoom.is_none(), tl!("Use document zoom")).clicked() {
-                    set(app, json!({"defaultZoom": "document"}));
-                }
-                for (fit, id, name) in fits {
-                    if ui.pick_label(zoom.is_some_and(|z| z.fit == Some(fit)), tl!(name)).clicked() {
-                        set(app, json!({"defaultZoom": id}));
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    if ui.pick_label(zoom.is_none(), tl!("Use document zoom")).clicked() {
+                        set(app, json!({"defaultZoom": "document"}));
                     }
-                }
-                for percent in [75_u32, 90, 100, 125, 150, 200] {
-                    if ui.pick_label(zoom.is_some_and(|z| z.fit.is_none() && z.percent == percent), format!("{percent}%")).clicked() {
-                        set(app, json!({"defaultZoom": percent}));
+                    for (fit, id, name) in fits {
+                        if ui.pick_label(zoom.is_some_and(|z| z.fit == Some(fit)), tl!(name)).clicked() {
+                            set(app, json!({"defaultZoom": id}));
+                        }
                     }
-                }
-            })
+                    for percent in [75_u32, 90, 100, 125, 150, 200] {
+                        if ui.pick_label(zoom.is_some_and(|z| z.fit.is_none() && z.percent == percent), format!("{percent}%")).clicked() {
+                            set(app, json!({"defaultZoom": percent}));
+                        }
+                    }
+                }),
+            )
             .response
             .labelled_by(label.id);
         if let Some(z) = zoom.filter(|z| z.fit.is_none()) {
@@ -560,7 +578,7 @@ fn custom_dictionary(app: &mut WordApp, ui: &mut Ui) {
     egui::ScrollArea::vertical().id_salt("options_dictionary").max_height(180.0).show(ui, |ui| {
         for w in &words {
             ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(vec2(220.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(220.0, 20.0), crate::rtl::along(ui, egui::Align::Center), |ui| {
                     ui.set_min_width(220.0);
                     ui.add(egui::Label::new(w.as_str()).truncate());
                 });
@@ -716,16 +734,19 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Default proofing language for new documents");
     let chosen = app.session.prefs.default_language.clone();
     let label = chosen.as_deref().map(|tag| crate::language_names::shown(Some(tag))).unwrap_or_else(|| tl!("Use editing language").to_string());
-    egui::ComboBox::from_id_salt("default_proofing_language").selected_text(label).width(270.0).show_ui(ui, |ui| {
-        if ui.pick_label(chosen.is_none(), tl!("Use editing language")).clicked() {
-            set(app, json!({"defaultLanguage": "auto"}));
-        }
-        for (tag, name) in crate::ribbon::menu_languages(app, chosen.as_deref().unwrap_or_default()) {
-            if ui.pick_label(chosen.as_deref().is_some_and(|x| crate::language_names::same(x, &tag)), name).clicked() {
-                set(app, json!({"defaultLanguage": tag}));
+    egui::ComboBox::from_id_salt("default_proofing_language").selected_text(label).width(270.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            if ui.pick_label(chosen.is_none(), tl!("Use editing language")).clicked() {
+                set(app, json!({"defaultLanguage": "auto"}));
             }
-        }
-    });
+            for (tag, name) in crate::ribbon::menu_languages(app, chosen.as_deref().unwrap_or_default()) {
+                if ui.pick_label(chosen.as_deref().is_some_and(|x| crate::language_names::same(x, &tag)), name).clicked() {
+                    set(app, json!({"defaultLanguage": tag}));
+                }
+            }
+        }),
+    );
     note(ui, "Applies to new blank documents; open documents keep their current language.");
     ui.add_space(8.0);
     section(ui, "Language Packs");
@@ -837,7 +858,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
     // What Paste keeps by default (Word's Cut, copy, and paste options).
     section(ui, "Cut, copy, and paste");
     flag(app, ui, "Adjust sentence and word spacing when pasting", "pasteAdjustsSpacing", pr.paste_adjusts_spacing);
-    egui::Grid::new("options_paste").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_paste").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         use doc4me_engine::PasteMode;
         const MODES: [(PasteMode, &str); 3] =
             [(PasteMode::Keep, "Keep Source Formatting"), (PasteMode::Merge, "Merge Formatting"), (PasteMode::Text, "Keep Text Only")];
@@ -848,13 +869,16 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         ] {
             ui.label(tl!(label));
             let name = MODES.iter().find(|(m, _)| *m == current).map_or("Keep Source Formatting", |(_, n)| n);
-            egui::ComboBox::from_id_salt(("options_paste", key)).selected_text(tl!(name)).width(200.0).show_ui(ui, |ui| {
-                for (m, n) in MODES {
-                    if ui.pick_label(current == m, tl!(n)).clicked() {
-                        set(app, json!({ key: m }));
+            egui::ComboBox::from_id_salt(("options_paste", key)).selected_text(tl!(name)).width(200.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (m, n) in MODES {
+                        if ui.pick_label(current == m, tl!(n)).clicked() {
+                            set(app, json!({ key: m }));
+                        }
                     }
-                }
-            });
+                }),
+            );
             ui.end_row();
         }
     });
@@ -862,7 +886,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(8.0);
     // Word's bidirectional (complex scripts) options.
     section(ui, "Bidirectional text");
-    egui::Grid::new("options_bidi").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_bidi").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Default direction:"));
         for (label, rtl) in [("Right-to-left", true), ("Left-to-right", false)] {
             if ui.radio(pr.rtl_default == rtl, tl!(label)).clicked() {
@@ -888,7 +912,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
     {
         let _ = app.run("ui.rememberRecent", json!({"value": remember}));
     }
-    egui::Grid::new("options_display").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_display").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Recent documents to show:"));
         let mut n = app.ui.recent_shown();
         if ui.add(egui::DragValue::new(&mut n).range(0..=crate::MAX_RECENT).clamp_existing_to_range(false).speed(0.2)).changed() {
@@ -899,32 +923,38 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         let current_unit = app.session.units();
         let label = UNITS.iter().find(|(u, _)| *u == current_unit).map_or("Inches", |(_, n)| n);
         let shown = if pr.units_auto { format!("{} ({})", tl!("Automatic"), tl!(label)) } else { tl!(label).to_string() };
-        egui::ComboBox::from_id_salt("options_units").selected_text(shown).width(180.0).show_ui(ui, |ui| {
-            if ui.pick_label(pr.units_auto, tl!("Automatic")).clicked() {
-                set(app, json!({"units": "auto"}));
-            }
-            for (u, label) in UNITS {
-                if ui.pick_label(!pr.units_auto && pr.units == u, tl!(label)).clicked() {
-                    set(app, json!({"units": u}));
+        egui::ComboBox::from_id_salt("options_units").selected_text(shown).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                if ui.pick_label(pr.units_auto, tl!("Automatic")).clicked() {
+                    set(app, json!({"units": "auto"}));
                 }
-            }
-        });
+                for (u, label) in UNITS {
+                    if ui.pick_label(!pr.units_auto && pr.units == u, tl!(label)).clicked() {
+                        set(app, json!({"units": u}));
+                    }
+                }
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Region:"));
         let system = &app.session.system_region;
         let system_tag = if system.territory.is_empty() { system.language.clone() } else { format!("{}-{}", system.language, system.territory) };
         let automatic = crate::i18n::fmt(tl!("Automatic ({language})"), &[("language", &system_tag)]);
         let selected_region = pr.region.clone().unwrap_or_else(|| automatic.clone());
-        egui::ComboBox::from_id_salt("options_region").selected_text(selected_region).width(200.0).show_ui(ui, |ui| {
-            if ui.pick_label(pr.region.is_none(), automatic).clicked() {
-                set(app, json!({"region": "auto"}));
-            }
-            for region in REGIONS {
-                if ui.pick_label(pr.region.as_deref() == Some(region), region).clicked() {
-                    set(app, json!({"region": region}));
+        egui::ComboBox::from_id_salt("options_region").selected_text(selected_region).width(200.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                if ui.pick_label(pr.region.is_none(), automatic).clicked() {
+                    set(app, json!({"region": "auto"}));
                 }
-            }
-        });
+                for region in REGIONS {
+                    if ui.pick_label(pr.region.as_deref() == Some(region), region).clicked() {
+                        set(app, json!({"region": region}));
+                    }
+                }
+            }),
+        );
         ui.end_row();
     });
     note(ui, "Automatic follows the system region for new blank documents, default units, and decimal separators.");
@@ -999,35 +1029,41 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run("file.webOptions", json!({ key: v }));
         }
     }
-    egui::Grid::new("options_web").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_web").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Screen size:"));
         let shown = web.target_screen.clone().unwrap_or_else(|| tl!("Default").to_string());
-        egui::ComboBox::from_id_salt("options_web_screen").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-            if ui.pick_label(web.target_screen.is_none(), tl!("Default")).clicked() {
-                let _ = app.run("file.webOptions", json!({"targetScreen": null}));
-            }
-            for t in doc4me_doc::TARGET_SCREENS {
-                if ui.pick_label(web.target_screen.as_deref() == Some(t), t).clicked() {
-                    let _ = app.run("file.webOptions", json!({"targetScreen": t}));
+        egui::ComboBox::from_id_salt("options_web_screen").selected_text(shown).width(160.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                if ui.pick_label(web.target_screen.is_none(), tl!("Default")).clicked() {
+                    let _ = app.run("file.webOptions", json!({"targetScreen": null}));
                 }
-            }
-        });
+                for t in doc4me_doc::TARGET_SCREENS {
+                    if ui.pick_label(web.target_screen.as_deref() == Some(t), t).clicked() {
+                        let _ = app.run("file.webOptions", json!({"targetScreen": t}));
+                    }
+                }
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Pixels per inch:"));
         let ppi = web.pixels_per_inch.unwrap_or(96);
-        egui::ComboBox::from_id_salt("options_web_ppi").selected_text(ppi.to_string()).width(160.0).show_ui(ui, |ui| {
-            for n in [19u32, 72, 96, 120] {
-                if ui.pick_label(ppi == n, n.to_string()).clicked() {
-                    let _ = app.run("file.webOptions", json!({"pixelsPerInch": n}));
+        egui::ComboBox::from_id_salt("options_web_ppi").selected_text(ppi.to_string()).width(160.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for n in [19u32, 72, 96, 120] {
+                    if ui.pick_label(ppi == n, n.to_string()).clicked() {
+                        let _ = app.run("file.webOptions", json!({"pixelsPerInch": n}));
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
     });
     ui.add_space(8.0);
     // File Locations: Open/Save As, Insert Picture, and personal templates.
     section(ui, "File locations");
-    egui::Grid::new("options_locations").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_locations").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         for (label, key, current) in [
             ("Documents:", "documents", pr.documents_dir.clone()),
             ("Pictures:", "pictures", pr.pictures_dir.clone()),
@@ -1061,42 +1097,51 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
     });
     ui.add_space(8.0);
     section(ui, "Scrolling and status bar");
-    egui::Grid::new("options_scroll").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_scroll").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         use crate::scroll::ScrollSpeed;
         for (label, id, current) in [
             ("Mouse wheel speed:", "ui.scrollSpeed", app.ui.scroll_speed),
             ("Touchpad speed:", "ui.touchpadScrollSpeed", app.ui.touchpad_scroll_speed),
         ] {
             ui.label(tl!(label));
-            egui::ComboBox::from_id_salt(id).selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
-                for s in ScrollSpeed::ALL {
-                    if ui.pick_label(s == current, tl!(s.label())).clicked() {
-                        let _ = app.run(id, json!({"value": s.code()}));
+            egui::ComboBox::from_id_salt(id).selected_text(tl!(current.label())).width(200.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for s in ScrollSpeed::ALL {
+                        if ui.pick_label(s == current, tl!(s.label())).clicked() {
+                            let _ = app.run(id, json!({"value": s.code()}));
+                        }
                     }
-                }
-            });
+                }),
+            );
             ui.end_row();
         }
         ui.label(tl!("The status bar counts:"));
         let current = app.ui.status_count;
-        egui::ComboBox::from_id_salt("ui.statusCount").selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
-            for c in crate::ui_commands::StatusCount::ALL {
-                if ui.pick_label(c == current, tl!(c.label())).clicked() {
-                    let _ = app.run("ui.statusCount", json!({"value": c.code()}));
+        egui::ComboBox::from_id_salt("ui.statusCount").selected_text(tl!(current.label())).width(200.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for c in crate::ui_commands::StatusCount::ALL {
+                    if ui.pick_label(c == current, tl!(c.label())).clicked() {
+                        let _ = app.run("ui.statusCount", json!({"value": c.code()}));
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
         if cfg!(all(unix, not(target_os = "macos"))) {
             ui.label(tl!("Linux display server (next start):"));
             let current = app.ui.display_server;
-            egui::ComboBox::from_id_salt("ui.displayServer").selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
-                for d in crate::ui_commands::DisplayServer::ALL {
-                    if ui.pick_label(d == current, tl!(d.label())).clicked() {
-                        let _ = app.run("ui.displayServer", json!({"value": d.code()}));
+            egui::ComboBox::from_id_salt("ui.displayServer").selected_text(tl!(current.label())).width(200.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for d in crate::ui_commands::DisplayServer::ALL {
+                        if ui.pick_label(d == current, tl!(d.label())).clicked() {
+                            let _ = app.run("ui.displayServer", json!({"value": d.code()}));
+                        }
                     }
-                }
-            });
+                }),
+            );
             ui.end_row();
         }
     });
@@ -1161,20 +1206,23 @@ fn band_motif_picker(app: &mut WordApp, ui: &mut Ui) {
     let current = app.ui.band_motif;
     ui.horizontal(|ui| {
         ui.label(tl!("Top bar motif:"));
-        egui::ComboBox::from_id_salt("band_motif").selected_text(tl!(current.label())).width(220.0).show_ui(ui, |ui| {
-            for motif in BandMotif::ALL {
-                let row = ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(vec2(44.0, 18.0), egui::Sense::hover());
-                    let tokens = crate::theme::Tokens::get(ui.ctx());
-                    ui.painter().rect_filled(rect, 3.0, tokens.title_bar);
-                    crate::band_motifs::paint_sample(&ui.painter().with_clip_rect(rect), rect, motif);
-                    ui.pick_label(current == motif, tl!(motif.label()))
-                });
-                if row.inner.clicked() {
-                    let _ = app.run("ui.bandMotif", json!({"value": motif.code()}));
+        egui::ComboBox::from_id_salt("band_motif").selected_text(tl!(current.label())).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for motif in BandMotif::ALL {
+                    let row = ui.horizontal(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(vec2(44.0, 18.0), egui::Sense::hover());
+                        let tokens = crate::theme::Tokens::get(ui.ctx());
+                        ui.painter().rect_filled(rect, 3.0, tokens.title_bar);
+                        crate::band_motifs::paint_sample(&ui.painter().with_clip_rect(rect), rect, motif);
+                        ui.pick_label(current == motif, tl!(motif.label()))
+                    });
+                    if row.inner.clicked() {
+                        let _ = app.run("ui.bandMotif", json!({"value": motif.code()}));
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
 }
 
@@ -1186,18 +1234,21 @@ fn pointer_picker(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Mouse pointer:"));
         current.preview(ui, 20.0);
         let width = crate::pointer::picker_width(ui, 20.0, Pointer::ALL.map(|pointer| tl!(pointer.label())));
-        egui::ComboBox::from_id_salt("mouse_pointer").selected_text(tl!(current.label())).width(width).show_ui(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            for pointer in Pointer::ALL {
-                let row = ui.horizontal(|ui| {
-                    pointer.preview(ui, 20.0);
-                    ui.pick_label(current == pointer, tl!(pointer.label()))
-                });
-                if row.inner.clicked() {
-                    let _ = app.run("ui.pointer", json!({"value": pointer.code()}));
+        egui::ComboBox::from_id_salt("mouse_pointer").selected_text(tl!(current.label())).width(width).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.set_min_width(ui.available_width());
+                for pointer in Pointer::ALL {
+                    let row = ui.horizontal(|ui| {
+                        pointer.preview(ui, 20.0);
+                        ui.pick_label(current == pointer, tl!(pointer.label()))
+                    });
+                    if row.inner.clicked() {
+                        let _ = app.run("ui.pointer", json!({"value": pointer.code()}));
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
     note(ui, "Changes only the arrow. The pointers for typing text, links and resizing stay the system's.");
 }
@@ -1207,13 +1258,16 @@ fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Appearance;
     ui.horizontal(|ui| {
         ui.label(tl!("Interface theme:"));
-        egui::ComboBox::from_id_salt("interface_theme").selected_text(tl!(app.ui.theme.label())).width(220.0).show_ui(ui, |ui| {
-            for a in Appearance::ALL {
-                if ui.pick_label(app.ui.theme == a, tl!(a.label())).clicked() {
-                    let _ = app.run("ui.theme", json!({"value": a.code()}));
+        egui::ComboBox::from_id_salt("interface_theme").selected_text(tl!(app.ui.theme.label())).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for a in Appearance::ALL {
+                    if ui.pick_label(app.ui.theme == a, tl!(a.label())).clicked() {
+                        let _ = app.run("ui.theme", json!({"value": a.code()}));
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
 }
 
@@ -1222,15 +1276,18 @@ fn screen_choice(app: &mut WordApp, ui: &mut Ui, label: &str, command: &str, cho
     let chosen = choices.iter().find(|(_, value)| Some(*value) == current).or(choices.first()).copied().unwrap_or_default();
     ui.horizontal(|ui| {
         let name = ui.label(tl!(label)).id;
-        let shown = egui::ComboBox::from_id_salt(command).selected_text(tl!(chosen.0)).width(220.0).show_ui(ui, |ui| {
-            for (label, value) in choices {
-                if ui.pick_label(chosen.1 == *value, tl!(label)).clicked()
-                    && let Err(error) = app.run(command, json!({ "value": value }))
-                {
-                    app.status(error);
+        let shown = egui::ComboBox::from_id_salt(command).selected_text(tl!(chosen.0)).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (label, value) in choices {
+                    if ui.pick_label(chosen.1 == *value, tl!(label)).clicked()
+                        && let Err(error) = app.run(command, json!({ "value": value }))
+                    {
+                        app.status(error);
+                    }
                 }
-            }
-        });
+            }),
+        );
         shown.response.labelled_by(name)
     })
     .inner
@@ -1242,13 +1299,16 @@ fn interface_size_picker(app: &mut WordApp, ui: &mut Ui) {
     let current = app.ui.interface_size.percent();
     ui.horizontal(|ui| {
         ui.label(tl!("Interface size:"));
-        egui::ComboBox::from_id_salt("interface_size").selected_text(format!("{current}%")).width(220.0).show_ui(ui, |ui| {
-            for pct in InterfaceSize::PRESETS {
-                if ui.pick_label(current == pct, format!("{pct}%")).clicked() {
-                    let _ = app.run("ui.interfaceSize", json!({"percent": pct}));
+        egui::ComboBox::from_id_salt("interface_size").selected_text(format!("{current}%")).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for pct in InterfaceSize::PRESETS {
+                    if ui.pick_label(current == pct, format!("{pct}%")).clicked() {
+                        let _ = app.run("ui.interfaceSize", json!({"percent": pct}));
+                    }
                 }
-            }
-        });
+            }),
+        );
         // Any size between the choices. Applied when the box is left, so nothing changes size under
         // the digits.
         let typed = egui::Id::unique("interface_size_typed");
@@ -1280,13 +1340,16 @@ fn animations_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::Animations;
     ui.horizontal(|ui| {
         ui.label(tl!("Animation effects:"));
-        egui::ComboBox::from_id_salt("animation_effects").selected_text(tl!(app.ui.animations.label())).width(220.0).show_ui(ui, |ui| {
-            for a in Animations::ALL {
-                if ui.pick_label(app.ui.animations == a, tl!(a.label())).clicked() {
-                    let _ = app.run("ui.animations", json!({"value": a.code()}));
+        egui::ComboBox::from_id_salt("animation_effects").selected_text(tl!(app.ui.animations.label())).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for a in Animations::ALL {
+                    if ui.pick_label(app.ui.animations == a, tl!(a.label())).clicked() {
+                        let _ = app.run("ui.animations", json!({"value": a.code()}));
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
     note(ui, "Smooth scrolling and zooming, and menus and buttons that fade in. Off shows every change at once.");
     if app.ui.animations == Animations::System {
@@ -1310,47 +1373,21 @@ fn language_picker(app: &mut WordApp, ui: &mut Ui) {
     let current = if app.ui.language == AUTO { auto_label.clone() } else { Lang::from_pref(&app.ui.language).name().to_string() };
     ui.horizontal(|ui| {
         ui.label(tl!("Interface language:"));
-        egui::ComboBox::from_id_salt("interface_language").selected_text(current).width(220.0).show_ui(ui, |ui| {
-            if ui.pick_label(app.ui.language == AUTO, auto_label.as_str()).clicked() {
-                let _ = app.run("ui.language", json!({"value": AUTO}));
-            }
-            for lang in Lang::for_picker() {
-                if ui.pick_label(app.ui.language == lang.code(), lang.name()).clicked() {
-                    pick_language(app, lang);
+        egui::ComboBox::from_id_salt("interface_language").selected_text(current).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                if ui.pick_label(app.ui.language == AUTO, auto_label.as_str()).clicked() {
+                    let _ = app.run("ui.language", json!({"value": AUTO}));
                 }
-            }
-        });
+                for lang in Lang::for_picker() {
+                    if ui.pick_label(app.ui.language == lang.code(), lang.name()).clicked() {
+                        let _ = app.run("ui.language", json!({"value": lang.code()}));
+                    }
+                }
+            }),
+        );
     });
-    if let Some(lang) = app.language_warning {
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            let text = crate::i18n::fmt(
-                tl!("The window isn't laid out from right to left for {language} yet: buttons and panes stay on their usual sides. Use it anyway?"),
-                &[("language", lang.name())],
-            );
-            ui.label(text);
-            ui.horizontal(|ui| {
-                if ui.button(tl!("OK")).clicked() {
-                    app.language_warning = None;
-                    let _ = app.run("ui.language", json!({"value": lang.code()}));
-                }
-                if ui.button(tl!("Cancel")).clicked() {
-                    app.language_warning = None;
-                }
-            });
-        });
-    }
     ui.label(RichText::new(tl!("Automatic follows your system's language. Menus and commands change; your documents don't.")).small().weak());
-}
-
-/// A language picked in the list: used at once, or, when the interface draws it only imperfectly,
-/// held until the warning under the list is confirmed.
-fn pick_language(app: &mut WordApp, lang: crate::i18n::Lang) {
-    if lang.renders_imperfectly() && app.ui.language != lang.code() {
-        app.language_warning = Some(lang);
-    } else {
-        app.language_warning = None;
-        let _ = app.run("ui.language", json!({"value": lang.code()}));
-    }
 }
 
 /// Deserialize `input` over `T`'s defaults one setting at a time: a value of the wrong type is
@@ -1449,11 +1486,14 @@ fn numeral_picker(app: &mut WordApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(tl!("Numerals:"));
         let mut sel = app.session.view.numeral;
-        egui::ComboBox::from_id_salt("numerals").selected_text(crate::i18n::tc("numeral", sel.label())).width(220.0).show_ui(ui, |ui| {
-            for m in [NumeralMode::Arabic, NumeralMode::Hindi, NumeralMode::Context, NumeralMode::System] {
-                ui.pick_value(&mut sel, m, crate::i18n::tc("numeral", m.label()));
-            }
-        });
+        egui::ComboBox::from_id_salt("numerals").selected_text(crate::i18n::tc("numeral", sel.label())).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for m in [NumeralMode::Arabic, NumeralMode::Hindi, NumeralMode::Context, NumeralMode::System] {
+                    ui.pick_value(&mut sel, m, crate::i18n::tc("numeral", m.label()));
+                }
+            }),
+        );
         if sel != app.session.view.numeral {
             let _ = app.run("view.numeral", json!({ "value": sel }));
         }
@@ -1756,44 +1796,38 @@ mod tests {
         assert!(h.query_by_label("Your system has animation effects turned off.").is_none(), "only said while the system is followed");
     }
 
-    /// File › Options › Language: picking a language the interface draws only imperfectly asks
-    /// first; Cancel keeps the current language and OK switches.
+    /// A right-to-left language lays the window out from the right: the tabs, a pane's settings and
+    /// their fields; English puts it back.
     #[test]
-    fn a_language_drawn_imperfectly_is_confirmed_before_it_is_used() {
-        let mut a = app();
-        a.run("file.options", json!({"pane": "language"})).unwrap();
+    fn a_right_to_left_language_mirrors_the_window() {
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
             |ui, app: &mut WordApp| {
                 let ctx = ui.ctx().clone();
                 app.logic(&ctx);
                 app.ui(ui);
             },
-            a,
+            app(),
         );
-        h.run_steps(4);
-        let before = h.state().ui.language.clone();
-        let warning = "The window isn't laid out from right to left for العربية yet: buttons and panes stay on their usual sides. Use it anyway?";
-        // The list is long; the pick goes through the same function the list item calls.
-        let pick = |h: &mut egui_kittest::Harness<'_, WordApp>| {
-            super::pick_language(h.state_mut(), crate::i18n::Lang::from_pref("ar"));
-            h.run_steps(4);
-        };
-        super::pick_language(h.state_mut(), crate::i18n::Lang::from_pref("es"));
-        assert_eq!((h.state().ui.language.as_str(), h.state().language_warning), ("es", None), "other languages switch at once");
-        h.state_mut().run("ui.language", json!({"value": before.as_str()})).unwrap();
-        h.run_steps(4);
-        pick(&mut h);
-        assert_eq!(h.state().ui.language, before, "not switched yet");
-        assert_eq!(h.state().language_warning.map(|l| l.code()), Some("ar"), "the warning is pending");
-        assert!(h.query_by_label(warning).is_some(), "the warning asks first");
-        h.get_by_label("Cancel").click();
-        h.run_steps(4);
-        assert_eq!(h.state().ui.language, before, "Cancel keeps the language");
-        assert!(h.query_by_label(warning).is_none());
-        pick(&mut h);
-        h.get_by_label("OK").click();
-        h.run_steps(4);
-        assert_eq!(h.state().ui.language, "ar", "OK switches");
+        for lang in ["ar", "en"] {
+            h.state_mut().run("ui.language", json!({"value": lang})).unwrap();
+            h.state_mut().run("ui.backstage", json!({"value": false})).unwrap();
+            h.run_steps(6);
+            let tr = |s| crate::i18n::tr(crate::i18n::Lang::from_pref(lang), s).to_string();
+            let tab = |s| h.get_by_role_and_label(egui::accesskit::Role::Tab, &tr(s)).rect();
+            let (file, home, help) = (tab("File"), tab("Home"), tab("Help"));
+            h.state_mut().run("file.options", json!({"pane": "language"})).unwrap();
+            h.run_steps(6);
+            let (label, bar) = (h.get_by_label(&tr("Interface language:")).rect(), h.ctx.content_rect());
+            if lang == "ar" {
+                assert!(h.ctx.global_style().right_to_left);
+                assert!(file.min.x >= home.max.x - 1.0 && home.min.x > help.max.x, "{file:?} {home:?} {help:?}");
+                assert!(file.max.x > bar.max.x - 40.0, "File is at the right edge: {file:?}");
+                assert!(label.center().x > bar.center().x, "{label:?}");
+            } else {
+                assert!(!h.ctx.global_style().right_to_left);
+                assert!(file.max.x <= home.min.x + 1.0 && home.max.x < help.min.x, "{file:?} {home:?} {help:?}");
+            }
+        }
     }
 
     /// File › Options › Advanced › Animation: the checkbox is the `ui.caretAnimation` setting,

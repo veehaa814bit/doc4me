@@ -2,7 +2,7 @@
 //! with the most-used formatting controls. It mirrors Word's trigger (selection, not caret),
 //! position (above, clamped to the viewport, flipping below when tight) and dismissal rules.
 
-use egui::{Align, CornerRadius, Layout, Order, Rect, Sense, Vec2, pos2};
+use egui::{Align, CornerRadius, Order, Rect, Sense, Vec2, pos2};
 use serde_json::{Value, json};
 
 use crate::theme::Tokens;
@@ -217,7 +217,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Option<Rect>, vie
         painter.rect_filled(bar, CornerRadius::same(6), t.menu);
         painter.rect_stroke(bar, CornerRadius::same(6), egui::Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         let inner = bar.shrink2(Vec2::new(PAD_X, PAD_Y));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(crate::rtl::column()));
         child.spacing_mut().item_spacing = Vec2::new(SPACING, ROW_GAP);
         content(app, &mut child, &t);
         let used = child.min_rect();
@@ -266,7 +266,7 @@ fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
         preview(app, id, Some(&resp), over.then(|| (id, json!({}))));
     };
     let row = |ui: &mut egui::Ui, app: &mut WordApp, add: &dyn Fn(&mut egui::Ui, &mut WordApp)| {
-        ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), ROW_H), Layout::left_to_right(Align::Center), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), ROW_H), crate::rtl::along(ui, Align::Center), |ui| {
             ui.set_min_height(ROW_H);
             add(ui, app);
         });
@@ -352,7 +352,7 @@ fn sep(ui: &mut egui::Ui, t: &Tokens) {
 
 /// Highlight colour grid, matching the ribbon's.
 fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
-    egui::Grid::new("mini_hl").spacing(Vec2::new(3.0, 3.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("mini_hl").spacing(Vec2::new(3.0, 3.0)).show(ui, |ui| {
         for (i, h) in doc4me_doc::props::Highlight::ALL.iter().enumerate().skip(1) {
             let Some(c) = h.rgb() else { continue };
             let (r, resp) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());

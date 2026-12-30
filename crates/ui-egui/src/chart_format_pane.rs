@@ -59,11 +59,14 @@ fn fill(ui: &mut Ui, label: &str, fill: Fill, theme: &[doc4me_doc::Rgb], id: &st
             Kind::None => tl!("None"),
             Kind::Solid => tl!("Solid"),
         })
-        .show_ui(ui, |ui| {
-            ui.pick_value(&mut kind, Kind::Auto, tl!("Automatic"));
-            ui.pick_value(&mut kind, Kind::None, tl!("None"));
-            ui.pick_value(&mut kind, Kind::Solid, tl!("Solid"));
-        });
+        .show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.pick_value(&mut kind, Kind::Auto, tl!("Automatic"));
+                ui.pick_value(&mut kind, Kind::None, tl!("None"));
+                ui.pick_value(&mut kind, Kind::Solid, tl!("Solid"));
+            }),
+        );
     if kind != fill.kind() {
         edits.push(if id == "text" { Edit::TextFill(kind) } else { Edit::Fill(kind) });
     }
@@ -93,11 +96,14 @@ fn style_ui(ui: &mut Ui, tab: usize, part: Part, format: Format, rounded: bool, 
                     Kind::None => tl!("No line"),
                     Kind::Solid => tl!("Solid"),
                 })
-                .show_ui(ui, |ui| {
-                    ui.pick_value(&mut kind, Kind::Auto, tl!("Automatic"));
-                    ui.pick_value(&mut kind, Kind::None, tl!("No line"));
-                    ui.pick_value(&mut kind, Kind::Solid, tl!("Solid"));
-                });
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        ui.pick_value(&mut kind, Kind::Auto, tl!("Automatic"));
+                        ui.pick_value(&mut kind, Kind::None, tl!("No line"));
+                        ui.pick_value(&mut kind, Kind::Solid, tl!("Solid"));
+                    }),
+                );
             if kind != format.border.kind() {
                 edits.push(Edit::Border(kind));
             }
@@ -115,20 +121,26 @@ fn style_ui(ui: &mut Ui, tab: usize, part: Part, format: Format, rounded: bool, 
                 edits.push(Edit::BorderTransparency(v));
             }
             let mut compound = l.compound;
-            egui::ComboBox::from_label(tl!("Compound type")).selected_text(tl!(compound.name())).show_ui(ui, |ui| {
-                for c in Compound::ALL {
-                    ui.pick_value(&mut compound, c, tl!(c.name()));
-                }
-            });
+            egui::ComboBox::from_label(tl!("Compound type")).selected_text(tl!(compound.name())).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for c in Compound::ALL {
+                        ui.pick_value(&mut compound, c, tl!(c.name()));
+                    }
+                }),
+            );
             if compound != l.compound {
                 edits.push(Edit::Compound(compound));
             }
             let mut dash = l.dash;
-            egui::ComboBox::from_label(tl!("Dash type")).selected_text(tl!(dash.name())).show_ui(ui, |ui| {
-                for d in Dash::ALL {
-                    ui.pick_value(&mut dash, d, tl!(d.name()));
-                }
-            });
+            egui::ComboBox::from_label(tl!("Dash type")).selected_text(tl!(dash.name())).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for d in Dash::ALL {
+                        ui.pick_value(&mut dash, d, tl!(d.name()));
+                    }
+                }),
+            );
             if dash != l.dash {
                 edits.push(Edit::Dash(dash));
             }
@@ -239,11 +251,14 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
             "bottom" => tl!("Bottom"),
             _ => tl!("None"),
         };
-        egui::ComboBox::from_label(tl!("Legend")).selected_text(legend_label).show_ui(ui, |ui| {
-            for (id, name) in [("none", "None"), ("right", "Right"), ("left", "Left"), ("top", "Top"), ("bottom", "Bottom")] {
-                ui.pick_value(&mut legend, id.to_string(), tl!(name));
-            }
-        });
+        egui::ComboBox::from_label(tl!("Legend")).selected_text(legend_label).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (id, name) in [("none", "None"), ("right", "Right"), ("left", "Left"), ("top", "Top"), ("bottom", "Bottom")] {
+                    ui.pick_value(&mut legend, id.to_string(), tl!(name));
+                }
+            }),
+        );
         if legend != chart.legend.map(|x| x.id()).unwrap_or("none") {
             let _ = app.run("chart.legend", json!({"pos": legend}));
         }
@@ -254,11 +269,14 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
     });
     ui.collapsing(tl!("Data and Type"), |ui| {
         let mut kind = chart.kind;
-        egui::ComboBox::from_label(tl!("Chart Type")).selected_text(tl!(kind.label())).show_ui(ui, |ui| {
-            for option in doc4me_doc::chart::ChartType::ALL {
-                ui.pick_value(&mut kind, option, tl!(option.label()));
-            }
-        });
+        egui::ComboBox::from_label(tl!("Chart Type")).selected_text(tl!(kind.label())).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for option in doc4me_doc::chart::ChartType::ALL {
+                    ui.pick_value(&mut kind, option, tl!(option.label()));
+                }
+            }),
+        );
         if kind != chart.kind {
             let _ = app.run("chart.type", json!({"type": kind.id()}));
         }
@@ -325,11 +343,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 .unwrap_or(Part::ChartArea);
             egui::ComboBox::from_label(tl!("Format"))
                 .selected_text(parts.iter().find(|(p, _)| *p == chosen).map(|(_, name)| name.as_str()).unwrap_or("Chart Area"))
-                .show_ui(ui, |ui| {
-                    for (part, label) in &parts {
-                        ui.pick_value(&mut chosen, *part, label);
-                    }
-                });
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (part, label) in &parts {
+                            ui.pick_value(&mut chosen, *part, label);
+                        }
+                    }),
+                );
             ui.data_mut(|d| d.insert_temp(egui::Id::unique(PART), doc4me_chart_format::part_id(chosen)));
             let edits = style_ui(ui, tab, chosen, chart.format.get(chosen), chart.format.rounded_corners, &theme);
             apply(app, chosen, edits);

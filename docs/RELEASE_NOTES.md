@@ -2,8 +2,10 @@
 
 ## [Unreleased]
 
+- In Arabic, Hebrew, Persian, Urdu and Pashto the window is laid out from right to left: the ribbon, menus, dialogs, the File page and the status bar. The document keeps its own direction.
+- Automatic can choose these languages, and picking one no longer shows a warning.
 - Arabic, Hebrew and Indic text in the ribbon, menus and dialogs now joins and orders its letters correctly.
-- Hindi, Bengali, Tamil and 11 other Indic languages no longer show a warning, and Automatic can choose them. Arabic, Persian, Hebrew, Pashto and Urdu still warn, because the window isn't laid out from right to left yet.
+- Hindi, Bengali, Tamil and 11 other Indic languages no longer show a warning, and Automatic can choose them.
 - Input methods can see the text around the caret in the document, so they can correct a word you already typed.
 - Screen readers hear a name for links in the document, SmartArt items and more check boxes.
 - Building from source needs Rust 1.95 or newer.

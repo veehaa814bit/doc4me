@@ -71,7 +71,11 @@ const _: () = assert!(BIG_ICON_Y + 16.0 <= BIG_LABEL_Y);
 /// would end the row's name in a space.)
 pub(crate) fn menu_row<'a>(text: impl egui::IntoAtoms<'a>, keys: String) -> egui::Button<'a> {
     let row = egui::Button::new(text);
-    if keys.is_empty() { row } else { row.shortcut_text(keys) }
+    match keys.is_empty() {
+        true => row,
+        false if crate::rtl::on() => row.left_text(egui::RichText::new(keys).weak()),
+        false => row.shortcut_text(keys),
+    }
 }
 
 /// Shortcut text for a command (`⌘B` on macOS, `Ctrl+B` elsewhere): its first key in effect,
@@ -207,9 +211,11 @@ pub fn label_line(ui: &Ui, cx: f32, y: f32, text: &str, font: egui::FontId, colo
     let extra = if marker { DROPDOWN + 3.0 } else { 0.0 };
     let size = galley.size();
     let x = cx - (size.x + extra) / 2.0;
-    ui.painter().galley(pos2(x, y), galley, color);
+    // The text and the marker change places in a mirrored window.
+    let whole = Rect::from_min_size(pos2(x, y), vec2(size.x + extra, size.y));
+    ui.painter().galley(crate::rtl::flip(whole, Rect::from_min_size(whole.min, size)).min, galley, color);
     if marker {
-        let c = pos2(x + size.x + 3.0 + DROPDOWN / 2.0, y + size.y / 2.0);
+        let c = crate::rtl::flip_pos(whole, pos2(x + size.x + 3.0 + DROPDOWN / 2.0, y + size.y / 2.0));
         icons::paint(ui.painter(), Rect::from_center_size(c, vec2(DROPDOWN, DROPDOWN)), "dropdown", color, color);
     }
 }
@@ -279,11 +285,17 @@ pub fn small(ui: &mut Ui, app: &mut WordApp, icon: &str, label: Option<&str>, ti
     let on = enabled(app, id);
     let chosen = on && crate::keytips::pressed(ui.ctx(), id, english).is_some();
     bg(ui, r, &resp, checked, &t);
-    let ic = Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(17.0, 17.0));
+    let ic = crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(17.0, 17.0)));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
     icons::paint(ui.painter(), ic, icon, c, a);
     if let Some(l) = label {
-        ui.painter().text(pos2(r.min.x + 24.0, r.center().y), Align2::LEFT_CENTER, l, regular(11.5), if on { t.text } else { t.text_disabled });
+        ui.painter().text(
+            crate::rtl::flip_pos(r, pos2(r.min.x + 24.0, r.center().y)),
+            crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+            l,
+            regular(11.5),
+            if on { t.text } else { t.text_disabled },
+        );
     }
     let resp = tooltip(app, resp, tip, id);
     command_menu(&resp, app, id);
@@ -361,11 +373,11 @@ pub fn split(
     if aresp.clicked() && !aresp.clicked_by(egui::PointerButton::Primary) {
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&aresp));
     }
-    egui::Popup::menu(&aresp).show(|ui| {
+    egui::Popup::menu(&aresp).show(crate::rtl::inside(|ui| {
         ui.set_min_width(180.0);
         crate::ribbon_keys::focus_first(ui);
         menu(ui, app);
-    });
+    }));
     resp
 }
 
@@ -407,11 +419,11 @@ pub fn big_split(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &s
     if aresp.clicked() && !aresp.clicked_by(egui::PointerButton::Primary) {
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&aresp));
     }
-    egui::Popup::menu(&aresp).show(|ui| {
+    egui::Popup::menu(&aresp).show(crate::rtl::inside(|ui| {
         ui.set_min_width(200.0);
         crate::ribbon_keys::focus_first(ui);
         menu(ui, app);
-    });
+    }));
 }
 
 /// Whether a menu button whose menu is about command `id` is on ("" = always).
@@ -459,11 +471,23 @@ pub fn menu_button(
         let (r, resp) = ui.allocate_exact_size(vec2(24.0 + text_w + 10.0, 22.0), Sense::click());
         keytip_badge(ui, r, id, english);
         bg(ui, r, &resp, false, &t);
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(17.0, 17.0)), icon, c, a);
+        icons::paint(ui.painter(), crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(17.0, 17.0))), icon, c, a);
         if let Some(l) = label {
-            ui.painter().text(pos2(r.min.x + 24.0, r.center().y), Align2::LEFT_CENTER, l, regular(11.5), text);
+            ui.painter().text(
+                crate::rtl::flip_pos(r, pos2(r.min.x + 24.0, r.center().y)),
+                crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                l,
+                regular(11.5),
+                text,
+            );
         }
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.max.x - 6.0, r.center().y), vec2(DROPDOWN, DROPDOWN)), "dropdown", c, c);
+        icons::paint(
+            ui.painter(),
+            crate::rtl::flip(r, Rect::from_center_size(pos2(r.max.x - 6.0, r.center().y), vec2(DROPDOWN, DROPDOWN))),
+            "dropdown",
+            c,
+            c,
+        );
         resp
     };
     let resp = if crate::ribbon_keys::tip_shown(ui.ctx(), resp.id) {
@@ -491,11 +515,11 @@ pub(crate) fn ribbon_menu(ui: &Ui, resp: &Response, (id, english): (&str, &str),
     if resp.clicked() && !resp.clicked_by(egui::PointerButton::Primary) {
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(resp));
     }
-    egui::Popup::menu(resp).show(|ui| {
+    egui::Popup::menu(resp).show(crate::rtl::inside(|ui| {
         ui.set_min_width(width);
         crate::ribbon_keys::focus_first(ui);
         menu(ui);
-    });
+    }));
 }
 
 /// A ribbon group: content, a centred label below and a divider on the right.
@@ -514,21 +538,22 @@ pub fn group_titled(ui: &mut Ui, id_title: &str, title: &str, launcher: Option<&
     let label_w =
         if labels_visible { ui.ctx().fonts_mut(|f| f.layout_no_wrap(title.to_string(), regular(11.0), t.group_label).size().x) } else { 0.0 };
     let start = ui.cursor().min;
-    let inner = ui.vertical(|ui| {
+    let inner = crate::rtl::vertical(ui, |ui| {
         ui.set_min_width(label_w + if launcher.is_some() { 22.0 } else { 10.0 });
-        ui.allocate_ui_with_layout(vec2(ui.available_width(), CONTENT_H), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), CONTENT_H), crate::rtl::along(ui, egui::Align::Min), |ui| {
             ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
             add(ui, app);
         });
     });
     let r = inner.response.rect;
+    let start = if crate::rtl::on() { pos2(r.min.x, start.y) } else { start };
     let r = Rect::from_min_max(start, pos2(r.max.x, start.y + group_height));
     let title_y = r.max.y - label_height / 2.0;
     if labels_visible {
         ui.painter().text(pos2(r.center().x, title_y), Align2::CENTER_CENTER, title, regular(11.0), t.group_label);
     }
     if labels_visible && let Some(cmd) = launcher {
-        let lr = Rect::from_center_size(pos2(r.max.x - 6.0, title_y), vec2(11.0, 11.0));
+        let lr = crate::rtl::flip(r, Rect::from_center_size(pos2(r.max.x - 6.0, title_y), vec2(11.0, 11.0)));
         let resp = ui.interact(lr, ui.scope_id().with(("launch", id_title)), Sense::click());
         // Matched by command, never by the group's name.
         keytip_badge(ui, lr, cmd, "");
@@ -543,7 +568,7 @@ pub fn group_titled(ui: &mut Ui, id_title: &str, title: &str, launcher: Option<&
         }
     }
     ui.add_space(5.0);
-    let x = ui.cursor().min.x;
+    let x = if crate::rtl::on() { ui.cursor().max.x } else { ui.cursor().min.x };
     ui.painter().line_segment([pos2(x, start.y + 4.0), pos2(x, start.y + group_height - 4.0)], Stroke::new(1.0, t.border));
     ui.add_space(6.0);
 }
@@ -587,7 +612,7 @@ pub fn command_menu(resp: &Response, app: &mut WordApp, id: &str) {
     if let Some(at) = crate::ribbon_keys::shortcut_menu_at(&resp.ctx, resp) {
         popup = popup.anchor(egui::PopupAnchor::Position(at));
     }
-    popup.show(|ui| {
+    popup.show(crate::rtl::inside(|ui| {
         crate::ribbon_keys::focus_first(ui);
         let known = app.session.registry.get(id).is_some();
         let on_qat = app.session.ribbon.qat().contains(&id);
@@ -603,7 +628,7 @@ pub fn command_menu(resp: &Response, app: &mut WordApp, id: &str) {
             ui.separator();
         }
         customize_menu_items(ui, app);
-    });
+    }));
 }
 
 /// "Customize the Ribbon…" and "Customize Quick Access Toolbar…" (context menus).
@@ -1081,7 +1106,7 @@ fn combo_impl(
         ui.painter().set(arrow_bg, arrow_box);
         icons::paint(ui.painter(), Rect::from_center_size(ar.center(), vec2(DROPDOWN, DROPDOWN)), "dropdown", t.icon, t.accent);
         // The list drops from the box's left edge, as in Word, not from the arrow (#535).
-        egui::Popup::menu(&aresp).anchor(resp.rect.union(ar)).show(|ui| {
+        egui::Popup::menu(&aresp).anchor(resp.rect.union(ar)).show(crate::rtl::inside(|ui| {
             let rows = search.then(|| font_rows(&recent_fonts(ui.ctx()), items)).flatten();
             if let Some(v) = combo_list(ui, width, current, rows.as_deref().unwrap_or(items), preview) {
                 out = Some(v);
@@ -1099,7 +1124,7 @@ fn combo_impl(
                     ui.close();
                 }
             }
-        });
+        }));
         if s.open && !s.matches.is_empty() {
             let matches = s.matches.clone();
             let scroll = reveal.then_some((s.offset, s.view_h));
@@ -1209,7 +1234,7 @@ fn list_rows<'a>(
         for k in range {
             let Some(it) = item(k) else { continue };
             if let Some(title) = it.strip_prefix(HEADING) {
-                ui.allocate_ui_with_layout(vec2(ui.available_width(), row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), row_h), crate::rtl::along(ui, egui::Align::Center), |ui| {
                     ui.set_min_height(row_h);
                     ui.label(egui::RichText::new(title).small().strong());
                 });
@@ -1466,17 +1491,18 @@ fn icon_text_button_with(ui: &mut Ui, icon: &str, text: &str, font: egui::FontId
     ui.painter().rect(r, ui.visuals().widgets.inactive.corner_radius, st.fill, st.stroke, egui::StrokeKind::Inside);
     icons::paint(
         ui.painter(),
-        Rect::from_center_size(pos2(r.min.x + pad.x + icon_w / 2.0, r.center().y), vec2(icon_w, icon_w)),
+        crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + pad.x + icon_w / 2.0, r.center().y), vec2(icon_w, icon_w))),
         icon,
         t.icon,
         t.accent,
     );
     let text_x = r.min.x + pad.x + icon_w + 4.0;
     let text_w = galley.size().x;
-    ui.painter().galley(pos2(text_x, r.center().y - galley.size().y / 2.0), galley, st.text);
+    let at = Rect::from_min_size(pos2(text_x, r.center().y - galley.size().y / 2.0), galley.size());
+    ui.painter().galley(crate::rtl::flip(r, at).min, galley, st.text);
     name_button(&resp, text);
     if marker {
-        let c = pos2(text_x + text_w + 4.0 + DROPDOWN / 2.0, r.center().y);
+        let c = crate::rtl::flip_pos(r, pos2(text_x + text_w + 4.0 + DROPDOWN / 2.0, r.center().y));
         icons::paint(ui.painter(), Rect::from_center_size(c, vec2(DROPDOWN, DROPDOWN)), "dropdown", st.text, st.text);
     }
     resp
@@ -1498,10 +1524,18 @@ pub fn icon_menu_item(ui: &mut Ui, icon: &str, text: &str, shortcut: &str, min_w
     ui.painter().rect_filled(r, ui.visuals().widgets.inactive.corner_radius, st.fill);
     let (line, accent) = if ui.is_enabled() { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
     let text_c = if ui.is_enabled() { st.text } else { t.text_disabled };
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + pad.x + icon_w / 2.0, r.center().y), vec2(icon_w, icon_w)), icon, line, accent);
-    ui.painter().galley(pos2(r.min.x + pad.x + icon_w + 6.0, r.center().y - galley.size().y / 2.0), galley, text_c);
+    icons::paint(
+        ui.painter(),
+        crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + pad.x + icon_w / 2.0, r.center().y), vec2(icon_w, icon_w))),
+        icon,
+        line,
+        accent,
+    );
+    let at = Rect::from_min_size(pos2(r.min.x + pad.x + icon_w + 6.0, r.center().y - galley.size().y / 2.0), galley.size());
+    ui.painter().galley(crate::rtl::flip(r, at).min, galley, text_c);
     if let Some(g) = sc {
-        ui.painter().galley(pos2(r.max.x - pad.x - g.size().x, r.center().y - g.size().y / 2.0), g, t.text_disabled);
+        let at = Rect::from_min_size(pos2(r.max.x - pad.x - g.size().x, r.center().y - g.size().y / 2.0), g.size());
+        ui.painter().galley(crate::rtl::flip(r, at).min, g, t.text_disabled);
     }
     resp
 }

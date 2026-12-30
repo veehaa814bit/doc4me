@@ -156,7 +156,7 @@ pub fn sub_menu<'a, R>(ui: &mut Ui, atoms: impl egui::IntoAtoms<'a>, add: impl F
     let inside = egui::containers::menu::is_in_menu(ui);
     let atoms = atoms.into_atoms();
     let name = atoms.text().map(|text| text.into_owned());
-    let r = ui.menu_button(atoms, add);
+    let r = ui.menu_button(atoms, crate::rtl::inside(add));
     if inside {
         with(ui.ctx(), |s| s.building.submenus.push(r.response.id));
         // The arrow at the end of the row is a picture of what the row does, not part of its name.
@@ -312,7 +312,7 @@ pub fn logic(app: &mut WordApp, ctx: &Context) {
             Key::ArrowLeft | Key::ArrowRight if !last.tabs.is_empty() => {
                 let n = last.tabs.len();
                 let i = current_tab.unwrap_or(0);
-                let next = if key == Key::ArrowLeft { (i + n - 1) % n } else { (i + 1) % n };
+                let next = if (key == Key::ArrowLeft) != crate::rtl::on() { (i + n - 1) % n } else { (i + 1) % n };
                 focus_now(ctx, last.tabs[next].0);
             }
             Key::ArrowUp => {
@@ -401,7 +401,7 @@ pub fn logic(app: &mut WordApp, ctx: &Context) {
             Key::ArrowLeft | Key::ArrowRight if m.command && !m.shift && !m.alt => {
                 if let Some(i) = focus.and_then(control) {
                     let g = last.controls[i].group;
-                    let target = if *key == Key::ArrowRight {
+                    let target = if (*key == Key::ArrowRight) != crate::rtl::on() {
                         last.controls.iter().find(|c| c.group > g)
                     } else {
                         let prev = last.controls.iter().rev().find(|c| c.group < g).map(|c| c.group);
@@ -422,8 +422,8 @@ pub fn logic(app: &mut WordApp, ctx: &Context) {
                     consumed.push(*key);
                 }
             }
-            // Right on a submenu: open it; egui's own move then goes into it.
-            Key::ArrowRight if !m.any() => {
+            // Right on a submenu (Left in a mirrored window): open it; egui's own move then goes into it.
+            Key::ArrowRight | Key::ArrowLeft if !m.any() && (*key == Key::ArrowLeft) == crate::rtl::on() => {
                 if let Some(f) = focus.filter(|f| last.submenus.contains(f))
                     && crate::widgets::place(ctx, egui::containers::menu::SubMenu::id_from_widget_id(f)).is_none()
                 {

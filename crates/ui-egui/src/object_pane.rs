@@ -207,7 +207,7 @@ fn effect_settings(app: &mut WordApp, ui: &mut Ui, effects: &doc4me_doc::effects
     if effects.shadow.is_none() && effects.glow.is_none() {
         return;
     }
-    egui::Grid::new("shape_effects").num_columns(2).show(ui, |ui| {
+    crate::rtl::Grid::new("shape_effects").num_columns(2).show(ui, |ui| {
         if let Some(s) = &effects.shadow {
             effect_slider(app, ui, "Shadow angle", ("shadow", "angle"), s.angle, 360.0, "°");
             effect_slider(
@@ -626,7 +626,7 @@ fn smart_art(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     section(ui, "Layouts", |ui| {
-        egui::Grid::new("object_pane_smart_art_layouts").num_columns(3).spacing(vec2(4.0, 4.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("object_pane_smart_art_layouts").num_columns(3).spacing(vec2(4.0, 4.0)).show(ui, |ui| {
             for (i, layout) in doc4me_doc::smart_art::SmartArtLayout::ALL.into_iter().enumerate() {
                 if ui.pick_label(graphic.layout == layout, tl!(layout.label())).clicked() && graphic.layout != layout {
                     let _ = app.run("smartArt.layout", json!({"layout": layout.id()}));

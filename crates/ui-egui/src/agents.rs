@@ -232,7 +232,7 @@ pub(crate) fn page(app: &mut WordApp, ui: &mut Ui) {
     }
     ui.add_space(8.0);
     let default = app.agents.as_ref().and_then(|a| a.default_folder.as_ref()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    egui::Grid::new("options_agents").num_columns(3).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("options_agents").num_columns(3).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
         for (label, folder) in [("Folder agents can open from", &mut read), ("Folder agents can save to", &mut write)] {
             let name = ui.label(tl!(label));
             let id = ui.scope_id().with(("agent_folder", label));
@@ -257,13 +257,16 @@ pub(crate) fn page(app: &mut WordApp, ui: &mut Ui) {
             ui.end_row();
         }
         ui.label(tl!("When Doc4Me is closed"));
-        egui::ComboBox::from_id_salt("agents_when_closed").selected_text(tl!(when_closed.label())).width(200.0).show_ui(ui, |ui| {
-            for w in WhenClosed::ALL {
-                if ui.selectable_label(w == when_closed, tl!(w.label())).clicked() {
-                    when_closed = w;
+        egui::ComboBox::from_id_salt("agents_when_closed").selected_text(tl!(when_closed.label())).width(200.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for w in WhenClosed::ALL {
+                    if ui.selectable_label(w == when_closed, tl!(w.label())).clicked() {
+                        when_closed = w;
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
     });
     let after = (allowed, read, write, when_closed);

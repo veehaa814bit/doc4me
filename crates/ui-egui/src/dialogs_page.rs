@@ -232,11 +232,14 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PageForm) -> bool {
         }
         // With one section it is the whole document.
         let shown = options.iter().find(|(key, _)| *key == f.apply).map_or("Whole document", |(_, label)| *label);
-        egui::ComboBox::from_id_salt("page_apply").selected_text(tl!(shown)).width(180.0).show_ui(ui, |ui| {
-            for (key, label) in &options {
-                ui.pick_value(&mut f.apply, (*key).to_string(), tl!(label));
-            }
-        });
+        egui::ComboBox::from_id_salt("page_apply").selected_text(tl!(shown)).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (key, label) in &options {
+                    ui.pick_value(&mut f.apply, (*key).to_string(), tl!(label));
+                }
+            }),
+        );
     });
     if !f.message.is_empty() {
         ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(f.message.as_str()));
@@ -262,7 +265,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PageForm) -> bool {
 fn margins(ui: &mut Ui, f: &mut PageForm) {
     let s = &mut f.now;
     heading(ui, "Margins");
-    egui::Grid::new("ps").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("ps").num_columns(4).show(ui, |ui| {
         // A top or bottom below zero is exact: the text runs under a tall header or footer.
         ui.label(tl!("Top:"));
         length(ui, &mut s.top, -1584.0, 1584.0);
@@ -308,24 +311,30 @@ fn margins(ui: &mut Ui, f: &mut PageForm) {
             (_, true) => tl!("Mirror margins"),
             _ => tl!("Normal"),
         };
-        egui::ComboBox::from_id_salt("ps_multiple").selected_text(selected).width(180.0).show_ui(ui, |ui| {
-            for (label, mirror, fold) in [("Normal", false, false), ("Mirror margins", true, false), ("Book fold", true, true)] {
-                if ui.pick_label(s.book_fold == fold && (fold || s.mirror == mirror), tl!(label)).clicked() {
-                    (s.mirror, s.book_fold) = (mirror, fold);
+        egui::ComboBox::from_id_salt("ps_multiple").selected_text(selected).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (label, mirror, fold) in [("Normal", false, false), ("Mirror margins", true, false), ("Book fold", true, true)] {
+                    if ui.pick_label(s.book_fold == fold && (fold || s.mirror == mirror), tl!(label)).clicked() {
+                        (s.mirror, s.book_fold) = (mirror, fold);
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
     if s.book_fold {
         ui.horizontal(|ui| {
             ui.label(tl!("Sheets in booklet:"));
             let shown = if s.sheets == 0 { tl!("All").to_string() } else { s.sheets.to_string() };
-            egui::ComboBox::from_id_salt("ps_sheets").selected_text(shown).show_ui(ui, |ui| {
-                ui.pick_value(&mut s.sheets, 0, tl!("All"));
-                for n in 1..=doc4me_doc::MAX_BOOK_FOLD_SHEETS {
-                    ui.pick_value(&mut s.sheets, n, n.to_string());
-                }
-            });
+            egui::ComboBox::from_id_salt("ps_sheets").selected_text(shown).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    ui.pick_value(&mut s.sheets, 0, tl!("All"));
+                    for n in 1..=doc4me_doc::MAX_BOOK_FOLD_SHEETS {
+                        ui.pick_value(&mut s.sheets, n, n.to_string());
+                    }
+                }),
+            );
         });
         book_fold_preview(ui);
         ui.label(egui::RichText::new(tl!("A booklet is printed on landscape sheets with two pages side by side, then folded.")).small().weak());
@@ -337,17 +346,20 @@ fn paper(ui: &mut Ui, f: &mut PageForm) {
     ui.horizontal(|ui| {
         ui.label(tl!("Paper size:"));
         let named = doc4me_geom::paper_name(s.width, s.height);
-        egui::ComboBox::from_id_salt("ps_paper").selected_text(named.unwrap_or(tl!("Custom size"))).width(180.0).show_ui(ui, |ui| {
-            for (name, w, h) in doc4me_geom::PAPER_SIZES {
-                if ui.pick_label(named == Some(*name), *name).clicked() {
-                    let (w, h) = if s.landscape { (w.max(*h), w.min(*h)) } else { (w.min(*h), w.max(*h)) };
-                    (s.width, s.height) = (w, h);
+        egui::ComboBox::from_id_salt("ps_paper").selected_text(named.unwrap_or(tl!("Custom size"))).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (name, w, h) in doc4me_geom::PAPER_SIZES {
+                    if ui.pick_label(named == Some(*name), *name).clicked() {
+                        let (w, h) = if s.landscape { (w.max(*h), w.min(*h)) } else { (w.min(*h), w.max(*h)) };
+                        (s.width, s.height) = (w, h);
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
     let before = (s.width, s.height);
-    egui::Grid::new("ps_paper_sides").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("ps_paper_sides").num_columns(4).show(ui, |ui| {
         ui.label(tl!("Width:"));
         length(ui, &mut s.width, 7.2, 1584.0);
         ui.label(tl!("Height:"));
@@ -363,23 +375,29 @@ fn paper(ui: &mut Ui, f: &mut PageForm) {
 fn layout(ui: &mut Ui, f: &mut PageForm) {
     use doc4me_doc::props::VAlign;
     let s = &mut f.now;
-    egui::Grid::new("ps_layout").num_columns(2).show(ui, |ui| {
+    crate::rtl::Grid::new("ps_layout").num_columns(2).show(ui, |ui| {
         ui.label(tl!("Section start:"));
         let shown = STARTS.iter().find(|(start, _)| *start == s.start).map_or("", |(_, label)| *label);
-        egui::ComboBox::from_id_salt("ps_start").selected_text(tl!(shown)).width(180.0).show_ui(ui, |ui| {
-            for (start, label) in STARTS {
-                ui.pick_value(&mut s.start, start, tl!(label));
-            }
-        });
+        egui::ComboBox::from_id_salt("ps_start").selected_text(tl!(shown)).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (start, label) in STARTS {
+                    ui.pick_value(&mut s.start, start, tl!(label));
+                }
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Vertical alignment:"));
         let options = [(VAlign::Top, "Top"), (VAlign::Center, "Center"), (VAlign::Justify, "Justified"), (VAlign::Bottom, "Bottom")];
         let shown = options.iter().find(|(v, _)| *v == s.valign).map_or("", |(_, label)| *label);
-        egui::ComboBox::from_id_salt("ps_valign").selected_text(tl!(shown)).width(180.0).show_ui(ui, |ui| {
-            for (value, label) in options {
-                ui.pick_value(&mut s.valign, value, tl!(label));
-            }
-        });
+        egui::ComboBox::from_id_salt("ps_valign").selected_text(tl!(shown)).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (value, label) in options {
+                    ui.pick_value(&mut s.valign, value, tl!(label));
+                }
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Header from Top"));
         length(ui, &mut s.header, 0.0, 300.0);
@@ -399,13 +417,13 @@ fn layout(ui: &mut Ui, f: &mut PageForm) {
 
 fn grid(ui: &mut Ui, f: &mut PageForm) {
     let grid = &mut f.now.grid;
-    ui.vertical(|ui| {
+    crate::rtl::vertical(ui, |ui| {
         ui.radio_value(&mut grid.0, 0, tl!("No grid"));
         ui.radio_value(&mut grid.0, 1, tl!("Lines only"));
         ui.radio_value(&mut grid.0, 2, tl!("Lines and characters"));
         ui.radio_value(&mut grid.0, 3, tl!("Text snaps to characters"));
     });
-    egui::Grid::new("ps_grid").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("ps_grid").num_columns(4).show(ui, |ui| {
         ui.add_enabled(grid.0 >= 2, egui::Label::new(tl!("Characters per line:")));
         ui.add_enabled(grid.0 >= 2, NumField::new(&mut grid.2).range(1..=1000).clamp_existing_to_range(false).width(60.0));
         ui.add_enabled(grid.0 >= 1, egui::Label::new(tl!("Lines per page:")));

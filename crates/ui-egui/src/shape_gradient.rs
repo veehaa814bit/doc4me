@@ -301,11 +301,14 @@ pub fn editor(app: &mut WordApp, ui: &mut Ui, saved: &Gradient) {
         let mut pick = at;
         egui::ComboBox::from_id_salt("gradient_type")
             .selected_text(tl!(names.get(at).copied().unwrap_or_default()))
-            .show_ui(ui, |ui| {
-                for (i, name) in names.iter().enumerate() {
-                    ui.pick_value(&mut pick, i, tl!(name));
-                }
-            })
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (i, name) in names.iter().enumerate() {
+                        ui.pick_value(&mut pick, i, tl!(name));
+                    }
+                }),
+            )
             .response
             .labelled_by(label.id);
         if pick != at {
@@ -335,15 +338,18 @@ pub fn editor(app: &mut WordApp, ui: &mut Ui, saved: &Gradient) {
             let now = choices.iter().find(|(k, _)| *k == g.kind).map_or("Custom", |(_, name)| *name);
             egui::ComboBox::from_id_salt("gradient_direction")
                 .selected_text(tl!(now))
-                .show_ui(ui, |ui| {
-                    for (kind, name) in &choices {
-                        if ui.pick_label(*kind == g.kind, tl!(name)).clicked() {
-                            g.kind = *kind;
-                            g.tile = None;
-                            changed = true;
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (kind, name) in &choices {
+                            if ui.pick_label(*kind == g.kind, tl!(name)).clicked() {
+                                g.kind = *kind;
+                                g.tile = None;
+                                changed = true;
+                            }
                         }
-                    }
-                })
+                    }),
+                )
                 .response
                 .labelled_by(label.id);
         });
@@ -373,7 +379,7 @@ pub fn editor(app: &mut WordApp, ui: &mut Ui, saved: &Gradient) {
         let at = e.stop;
         let target = Target::at("shape.fill", params(&g), &format!("/gradient/stops/{at}/color"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        ui.menu_button(tl!("Color"), |ui| crate::colors::menu(ui, app, &theme, target));
+        ui.menu_button(tl!("Color"), crate::rtl::inside(|ui| crate::colors::menu(ui, app, &theme, target)));
     });
     if let Some(stop) = g.stops.get(e.stop) {
         let (mut pos, mut transparency) = (stop.pos, stop.transparency);

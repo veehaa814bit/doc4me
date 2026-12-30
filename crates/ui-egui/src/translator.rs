@@ -316,11 +316,14 @@ fn finish(app: &mut WordApp) {
 
 fn language_combo(ui: &mut egui::Ui, id: &str, value: &mut String) {
     let shown = LANGUAGES.iter().find(|(c, _, _)| c == value).map(|(_, _, n)| tl!(n).to_string()).unwrap_or_default();
-    egui::ComboBox::from_id_salt(id).selected_text(shown).width(190.0).show_ui(ui, |ui| {
-        for (code, _, name) in LANGUAGES {
-            ui.pick_value(value, (*code).to_string(), tl!(name));
-        }
-    });
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width(190.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (code, _, name) in LANGUAGES {
+                ui.pick_value(value, (*code).to_string(), tl!(name));
+            }
+        }),
+    );
 }
 
 /// The pane.
@@ -342,90 +345,93 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         .resizable(false)
         .pivot(egui::Align2::RIGHT_TOP)
         .default_pos(right_top)
-        .show(ctx, |ui| {
-            let settings = &mut app.ui.translator;
-            let Some(t) = app.translator.as_mut() else { return };
-            ui.set_width(320.0);
-            let busy = t.pending.is_some();
-            ui.horizontal(|ui| {
-                ui.pick_value(&mut t.document, false, tl!("Selection"));
-                ui.pick_value(&mut t.document, true, tl!("Document"));
-            });
-            ui.add_space(4.0);
-            egui::Grid::new("translator-langs").num_columns(2).show(ui, |ui| {
-                ui.label(tl!("From"));
-                language_combo(ui, "translator-from", &mut t.from);
-                ui.end_row();
-                ui.label(tl!("To"));
-                language_combo(ui, "translator-to", &mut settings.to);
-                ui.end_row();
-            });
-            ui.add_space(4.0);
-            if !t.document {
-                if !busy && selection_now != t.source {
-                    t.source = selection_now.clone();
-                    t.result.clear();
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                let settings = &mut app.ui.translator;
+                let Some(t) = app.translator.as_mut() else { return };
+                ui.set_width(320.0);
+                let busy = t.pending.is_some();
+                ui.horizontal(|ui| {
+                    ui.pick_value(&mut t.document, false, tl!("Selection"));
+                    ui.pick_value(&mut t.document, true, tl!("Document"));
+                });
+                ui.add_space(4.0);
+                crate::rtl::Grid::new("translator-langs").num_columns(2).show(ui, |ui| {
+                    ui.label(tl!("From"));
+                    language_combo(ui, "translator-from", &mut t.from);
+                    ui.end_row();
+                    ui.label(tl!("To"));
+                    language_combo(ui, "translator-to", &mut settings.to);
+                    ui.end_row();
+                });
+                ui.add_space(4.0);
+                if !t.document {
+                    if !busy && selection_now != t.source {
+                        t.source = selection_now.clone();
+                        t.result.clear();
+                    }
+                    let mut shown: String = t.source.chars().take(600).collect();
+                    if shown.is_empty() {
+                        shown = tl!("Select text in the document to translate it.").to_string();
+                    }
+                    ui.label(egui::RichText::new(shown).color(t_.text_dim));
+                    ui.separator();
+                    if !t.result.is_empty() {
+                        ui.add(egui::TextEdit::multiline(&mut t.result).desired_rows(4).desired_width(f32::INFINITY));
+                    }
+                } else {
+                    ui.label(
+                        egui::RichText::new(tl!(
+                            "The whole document is translated into a new document, which replaces this one. Save your work first."
+                        ))
+                        .small()
+                        .color(t_.text_dim),
+                    );
                 }
-                let mut shown: String = t.source.chars().take(600).collect();
-                if shown.is_empty() {
-                    shown = tl!("Select text in the document to translate it.").to_string();
+                if busy && t.total > 0 {
+                    let done = t.total.saturating_sub(t.jobs.len() + 1);
+                    ui.add(egui::ProgressBar::new(done as f32 / t.total as f32).text(crate::i18n::fmt(
+                        tl!("Translating {done} of {total}"),
+                        &[("done", &done.to_string()), ("total", &t.total.to_string())],
+                    )));
                 }
-                ui.label(egui::RichText::new(shown).color(t_.text_dim));
-                ui.separator();
-                if !t.result.is_empty() {
-                    ui.add(egui::TextEdit::multiline(&mut t.result).desired_rows(4).desired_width(f32::INFINITY));
+                if let Some(m) = &t.message {
+                    ui.colored_label(ui.visuals().warn_fg_color, crate::i18n::refusal(m));
                 }
-            } else {
+                ui.horizontal(|ui| {
+                    let can = !busy && (t.document || !t.source.trim().is_empty());
+                    if ui.add_enabled(can, crate::widgets::primary_button(ui, tl!("Translate"))).clicked() {
+                        go = true;
+                    }
+                    if !t.document && !t.result.is_empty() && ui.button(tl!("Insert")).clicked() {
+                        insert = Some(t.result.clone());
+                    }
+                });
+                egui::CollapsingHeader::new(tl!("Translation service")).id_salt("translator-service").show(ui, |ui| {
+                    ui.radio_value(&mut settings.service, "mymemory".to_string(), tl!("MyMemory (free, no account)"));
+                    if settings.service == "mymemory" {
+                        ui.label(egui::RichText::new(tl!("5,000 characters a day; give an email address for 50,000.")).small().color(t_.text_dim));
+                        ui.add(crate::widgets::text_line(&mut settings.email).hint_text(tl!("Email address (optional)")));
+                    }
+                    ui.radio_value(&mut settings.service, "libretranslate".to_string(), tl!("LibreTranslate server (open source)"));
+                    if settings.service == "libretranslate" {
+                        ui.add(crate::widgets::text_line(&mut settings.server).hint_text(tl!("Server address (https://…)")));
+                        ui.add(crate::widgets::text_line(&mut settings.key).password(true).hint_text(tl!("API key (if the server needs one)")));
+                    }
+                });
+                let service = if settings.service == "libretranslate" {
+                    tl!("the LibreTranslate server").to_string()
+                } else {
+                    "MyMemory (translated.net)".to_string()
+                };
                 ui.label(
-                    egui::RichText::new(tl!("The whole document is translated into a new document, which replaces this one. Save your work first."))
+                    egui::RichText::new(crate::i18n::fmt(tl!("The text is sent to {service} to be translated."), &[("service", &service)]))
                         .small()
                         .color(t_.text_dim),
                 );
-            }
-            if busy && t.total > 0 {
-                let done = t.total.saturating_sub(t.jobs.len() + 1);
-                ui.add(
-                    egui::ProgressBar::new(done as f32 / t.total as f32).text(crate::i18n::fmt(
-                        tl!("Translating {done} of {total}"),
-                        &[("done", &done.to_string()), ("total", &t.total.to_string())],
-                    )),
-                );
-            }
-            if let Some(m) = &t.message {
-                ui.colored_label(ui.visuals().warn_fg_color, crate::i18n::refusal(m));
-            }
-            ui.horizontal(|ui| {
-                let can = !busy && (t.document || !t.source.trim().is_empty());
-                if ui.add_enabled(can, crate::widgets::primary_button(ui, tl!("Translate"))).clicked() {
-                    go = true;
-                }
-                if !t.document && !t.result.is_empty() && ui.button(tl!("Insert")).clicked() {
-                    insert = Some(t.result.clone());
-                }
-            });
-            egui::CollapsingHeader::new(tl!("Translation service")).id_salt("translator-service").show(ui, |ui| {
-                ui.radio_value(&mut settings.service, "mymemory".to_string(), tl!("MyMemory (free, no account)"));
-                if settings.service == "mymemory" {
-                    ui.label(egui::RichText::new(tl!("5,000 characters a day; give an email address for 50,000.")).small().color(t_.text_dim));
-                    ui.add(crate::widgets::text_line(&mut settings.email).hint_text(tl!("Email address (optional)")));
-                }
-                ui.radio_value(&mut settings.service, "libretranslate".to_string(), tl!("LibreTranslate server (open source)"));
-                if settings.service == "libretranslate" {
-                    ui.add(crate::widgets::text_line(&mut settings.server).hint_text(tl!("Server address (https://…)")));
-                    ui.add(crate::widgets::text_line(&mut settings.key).password(true).hint_text(tl!("API key (if the server needs one)")));
-                }
-            });
-            let service = if settings.service == "libretranslate" {
-                tl!("the LibreTranslate server").to_string()
-            } else {
-                "MyMemory (translated.net)".to_string()
-            };
-            ui.label(
-                egui::RichText::new(crate::i18n::fmt(tl!("The text is sent to {service} to be translated."), &[("service", &service)]))
-                    .small()
-                    .color(t_.text_dim),
-            );
-        });
+            }),
+        );
     if window.is_some_and(|w| crate::dialog_keys::escape_leaves(ctx, w.response.layer_id)) {
         open = false;
     }

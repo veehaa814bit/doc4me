@@ -85,18 +85,21 @@ pub fn show(app: &mut WordApp, ctx: &Context) {
         .collapsible(false)
         .resizable(false)
         .open(&mut app.ui.citation_options_open)
-        .show(ctx, |ui| {
-            if ui.button(crate::tl!("Update Field")).clicked() {
-                action = Some(("references.updateFields", json!({})));
-            }
-            ui.separator();
-            for style in &doc4me_engine::cmd::citations::STYLES {
-                let button = egui::Button::new(style.name).selected(style.name == app.session.bib_style);
-                if ui.add(button).clicked() {
-                    action = Some(("references.citationStyle", json!({"style": style.name})));
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                if ui.button(crate::tl!("Update Field")).clicked() {
+                    action = Some(("references.updateFields", json!({})));
                 }
-            }
-        });
+                ui.separator();
+                for style in &doc4me_engine::cmd::citations::STYLES {
+                    let button = egui::Button::new(style.name).selected(style.name == app.session.bib_style);
+                    if ui.add(button).clicked() {
+                        action = Some(("references.citationStyle", json!({"style": style.name})));
+                    }
+                }
+            }),
+        );
     if let Some((id, params)) = action {
         app.ui.citation_options_open = false;
         let _ = app.run(id, params);

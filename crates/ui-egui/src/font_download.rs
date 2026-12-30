@@ -122,7 +122,7 @@ fn system_install_steps() -> &'static str {
 }
 
 fn cell(ui: &mut egui::Ui, width: f32, text: egui::RichText) {
-    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), crate::rtl::column(), |ui| {
         ui.set_width(width);
         ui.add(egui::Label::new(text).wrap());
     });
@@ -153,7 +153,7 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
                         ui.horizontal(|ui| {
                             cell(ui, COLUMNS[0], egui::RichText::new(f.fonts.join(", ")).strong());
                             cell(ui, COLUMNS[1], egui::RichText::new(f.shown_as.join(", ")));
-                            ui.allocate_ui_with_layout(egui::vec2(COLUMNS[2], 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.allocate_ui_with_layout(egui::vec2(COLUMNS[2], 0.0), crate::rtl::column(), |ui| {
                                 ui.set_width(COLUMNS[2]);
                                 match f.url {
                                     Some(url) => {
@@ -217,7 +217,7 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
         if !fonts.is_empty() && ui.checkbox(dont_show, tl!("Don't show this again")).changed() {
             app.ui.font_download_notice = !*dont_show;
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             close |= ui.add(crate::widgets::primary_button(ui, tl!("Close"))).clicked();
         });
     });

@@ -154,7 +154,7 @@ fn take_answer(app: &mut WordApp, answer: Result<Value, String>, manual: bool) {
 
 fn buttons<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
     let width = ui.available_width();
-    ui.allocate_ui_with_layout(egui::vec2(width, ui.spacing().interact_size.y), egui::Layout::right_to_left(egui::Align::Center), add)
+    ui.allocate_ui_with_layout(egui::vec2(width, ui.spacing().interact_size.y), crate::rtl::far_side(ui, egui::Align::Center), add)
 }
 
 /// One-time question for the daily check. The explicit Help command remains available either way.
@@ -268,27 +268,30 @@ pub fn bar(app: &mut WordApp, ui: &mut Ui) {
     let fill = if t.dark { Color32::from_rgb(0x4D, 0x42, 0x1C) } else { Color32::from_rgb(0xFD, 0xF3, 0xD2) };
     egui::Panel::top("update_bar")
         .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(12, 6)).stroke(egui::Stroke::new(1.0, t.border)))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                crate::icons::paint(
-                    ui.painter(),
-                    egui::Rect::from_center_size(ui.cursor().min + egui::vec2(10.0, 10.0), egui::vec2(18.0, 18.0)),
-                    "info",
-                    t.icon,
-                    t.accent,
-                );
-                ui.add_space(24.0);
-                let news = crate::i18n::fmt(tl!("Doc4Me {version} is available."), &[("version", &r.version)]);
-                ui.label(egui::RichText::new(news).strong());
-                if ui.button(tl!("Download")).clicked() {
-                    let _ = app.run("ui.update", json!({"action": "download"}));
-                }
-                if ui.button(tl!("Skip this version")).clicked() {
-                    let _ = app.run("ui.update", json!({"action": "skip"}));
-                }
-                if crate::widgets::icon_button(ui, "close", tl!("Close")).clicked() {
-                    let _ = app.run("ui.update", json!({"action": "close"}));
-                }
-            });
-        });
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.horizontal(|ui| {
+                    crate::icons::paint(
+                        ui.painter(),
+                        egui::Rect::from_center_size(ui.cursor().min + egui::vec2(10.0, 10.0), egui::vec2(18.0, 18.0)),
+                        "info",
+                        t.icon,
+                        t.accent,
+                    );
+                    ui.add_space(24.0);
+                    let news = crate::i18n::fmt(tl!("Doc4Me {version} is available."), &[("version", &r.version)]);
+                    ui.label(egui::RichText::new(news).strong());
+                    if ui.button(tl!("Download")).clicked() {
+                        let _ = app.run("ui.update", json!({"action": "download"}));
+                    }
+                    if ui.button(tl!("Skip this version")).clicked() {
+                        let _ = app.run("ui.update", json!({"action": "skip"}));
+                    }
+                    if crate::widgets::icon_button(ui, "close", tl!("Close")).clicked() {
+                        let _ = app.run("ui.update", json!({"action": "close"}));
+                    }
+                });
+            }),
+        );
 }

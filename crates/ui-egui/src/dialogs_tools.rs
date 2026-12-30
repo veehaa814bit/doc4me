@@ -182,32 +182,38 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut ToolDialog) -> bool {
         ToolDialog::Bookmark { name, by_location, hidden } => bookmark(app, ui, name, by_location, hidden),
         ToolDialog::Macros { name } => macros(app, ui, name),
         ToolDialog::Formula { formula, format } => {
-            egui::Grid::new("table_formula").num_columns(2).spacing(egui::vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("table_formula").num_columns(2).spacing(egui::vec2(10.0, 6.0)).show(ui, |ui| {
                 let label = ui.label(tl!("Formula:"));
                 ui.add(text_line(formula).desired_width(220.0).char_limit(1_000)).labelled_by(label.id);
                 ui.end_row();
                 let label = ui.label(tl!("Number format:"));
                 egui::ComboBox::from_id_salt("formula_format")
                     .selected_text(if format.is_empty() { tl!("None") } else { format.as_str() })
-                    .show_ui(ui, |ui| {
-                        ui.pick_value(format, String::new(), tl!("None"));
-                        for f in NUMBER_FORMATS {
-                            ui.pick_value(format, f.to_string(), f);
-                        }
-                    })
+                    .show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            ui.pick_value(format, String::new(), tl!("None"));
+                            for f in NUMBER_FORMATS {
+                                ui.pick_value(format, f.to_string(), f);
+                            }
+                        }),
+                    )
                     .response
                     .labelled_by(label.id);
                 ui.end_row();
                 let label = ui.label(tl!("Paste function:"));
                 egui::ComboBox::from_id_salt("formula_function")
                     .selected_text("")
-                    .show_ui(ui, |ui| {
-                        for f in FUNCTIONS {
-                            if ui.pick_label(false, f).clicked() {
-                                paste_function(formula, f);
+                    .show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for f in FUNCTIONS {
+                                if ui.pick_label(false, f).clicked() {
+                                    paste_function(formula, f);
+                                }
                             }
-                        }
-                    })
+                        }),
+                    )
                     .response
                     .labelled_by(label.id);
                 ui.end_row();
@@ -225,11 +231,14 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut ToolDialog) -> bool {
                 let label = ui.label(tl!("Sort by"));
                 egui::ComboBox::from_id_salt("table_sort_column")
                     .selected_text(shown(*column))
-                    .show_ui(ui, |ui| {
-                        for at in 0..headers.len() {
-                            ui.pick_value(column, at, shown(at));
-                        }
-                    })
+                    .show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for at in 0..headers.len() {
+                                ui.pick_value(column, at, shown(at));
+                            }
+                        }),
+                    )
                     .response
                     .labelled_by(label.id);
             });

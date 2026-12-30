@@ -177,7 +177,7 @@ fn body(ui: &mut Ui, form: &mut SpellingForm) -> Option<Ask> {
                     ask = Some(Ask::Change(s.clone()));
                 }
                 let more = icon_button(ui, "more", tl!("More options"));
-                egui::Popup::menu(&more).show(|ui| {
+                egui::Popup::menu(&more).show(crate::rtl::inside(|ui| {
                     if ui.button(tl!("Change…")).clicked() {
                         ask = Some(Ask::Type(s.clone()));
                         ui.close();
@@ -190,7 +190,7 @@ fn body(ui: &mut Ui, form: &mut SpellingForm) -> Option<Ask> {
                         ask = Some(Ask::AutoCorrectOptions);
                         ui.close();
                     }
-                });
+                }));
             });
         });
     }

@@ -34,9 +34,8 @@ use std::sync::OnceLock;
 use catalog::Catalog;
 pub(crate) use messages::{accessibility_issue, proof_message, reason, refusal};
 
-/// Languages the interface draws only imperfectly ([`Lang::renders_imperfectly`]): their text is
-/// right, but a window for a right-to-left language should be laid out from the right as well.
-const IMPERFECT_RENDERING: [&str; 5] = ["ar", "fa", "he", "ps", "ur"];
+/// Languages written from right to left, whose window is laid out from the right ([`crate::rtl`]).
+const RIGHT_TO_LEFT: [&str; 5] = ["ar", "fa", "he", "ps", "ur"];
 
 /// The `language` setting that follows the system.
 pub const AUTO: &str = "auto";
@@ -343,15 +342,15 @@ pub static LANGUAGES: [LangInfo; 91] = [
     LangInfo {
         code: "si", name: "සිංහල", source: include_str!("si.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; right-to-left, which the interface does not lay out yet.
+    // AI-generated draft.
     LangInfo { code: "he", name: "עברית", source: include_str!("he.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
-    // AI-generated draft; the window is not laid out from right to left yet.
+    // AI-generated draft.
     LangInfo { code: "ar", name: "العربية", source: include_str!("ar.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
-    // AI-generated draft; right-to-left and joined, as Arabic.
+    // AI-generated draft.
     LangInfo { code: "fa", name: "فارسی", source: include_str!("fa.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
-    // AI-generated draft; right-to-left and joined, as Arabic.
+    // AI-generated draft.
     LangInfo { code: "ur", name: "اردو", source: include_str!("ur.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
-    // AI-generated draft; right-to-left and joined, as Arabic.
+    // AI-generated draft.
     LangInfo { code: "ps", name: "پښتو", source: include_str!("ps.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
 ];
 
@@ -430,11 +429,9 @@ impl Lang {
         (catalogs, Lang::all().map(Lang::name).collect::<Vec<_>>().join(" "))
     }
 
-    /// Does the interface draw this language only imperfectly? The window of a right-to-left
-    /// language isn't laid out from the right yet. Picking one in File › Options asks first, and
-    /// "Automatic" never chooses one.
-    pub fn renders_imperfectly(self) -> bool {
-        IMPERFECT_RENDERING.contains(&self.0.code)
+    /// Is the language written from right to left?
+    pub fn right_to_left(self) -> bool {
+        RIGHT_TO_LEFT.contains(&self.0.code)
     }
 
     /// A language by its exact code (any case).
@@ -510,10 +507,8 @@ pub fn lang_from_tag(tag: &str) -> Option<Lang> {
 
 /// The first of the system's preferred languages Doc4Me has, in the user's order: someone
 /// who prefers French, then Japanese, gets Japanese rather than English.
-/// Languages the interface draws only imperfectly are passed over: they are used only when picked
-/// (and confirmed) by hand.
 pub fn first_supported<'a>(tags: impl IntoIterator<Item = &'a str>) -> Option<Lang> {
-    tags.into_iter().find_map(|tag| lang_from_tag(tag).filter(|l| !l.renders_imperfectly()))
+    tags.into_iter().find_map(lang_from_tag)
 }
 
 /// The system language (looked up once). English when it can't be determined or isn't supported.

@@ -139,6 +139,7 @@ mod recent_files;
 mod revision_tip;
 pub mod ribbon;
 pub mod ribbon_keys;
+pub mod rtl;
 pub mod ruler_indents;
 mod ruler_tabs;
 pub mod screen_clip;
@@ -726,9 +727,6 @@ pub struct WordApp {
     /// Document faces the interface borrows for what people wrote in scripts its own fonts lack (see [`screen_glyphs`]).
     pub(crate) borrowed_faces: Vec<std::sync::Arc<doc4me_fonts::FontFace>>,
     pub(crate) screen_glyphs: screen_glyphs::ScreenGlyphs,
-    /// File › Options › Interface language: a language the interface draws only imperfectly,
-    /// picked and waiting for the user to confirm it ([`i18n::Lang::renders_imperfectly`]).
-    pub(crate) language_warning: Option<i18n::Lang>,
     fonts_frames: u32,
     /// The effective interface theme last installed in egui ([`theme::apply`]).
     applied_theme: Option<theme::Appearance>,
@@ -977,7 +975,6 @@ impl WordApp {
             want_system_cjk: false,
             borrowed_faces: Vec::new(),
             screen_glyphs: Default::default(),
-            language_warning: None,
             fonts_frames: 0,
             applied_theme: None,
             // Inert until the app binary calls `watch_desktop_theme`.
@@ -3169,6 +3166,7 @@ impl WordApp {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
         i18n::set_current(i18n::Lang::from_pref(&self.ui.language));
+        rtl::sync(&ctx);
         doc4me_engine::set_reference_error(i18n::tr(i18n::current(), "Error! Reference source not found."));
         doc4me_engine::set_bookmark_error(i18n::tr(i18n::current(), "Error! Bookmark not defined."));
         // Animation effects off: egui's scroll areas get a wheel notch whole, not eased in.

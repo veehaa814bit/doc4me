@@ -413,8 +413,11 @@ impl<'a> View<'a> {
                 let r = rect(n)?;
                 let beside = texts
                     .iter()
-                    .filter(|(_, t)| t.right() <= r.left() + 1.0 && t.center().y > r.top() && t.center().y < r.bottom())
-                    .max_by(|a, b| a.1.right().total_cmp(&b.1.right()));
+                    .filter(|(_, t)| t.center().y > r.top() && t.center().y < r.bottom())
+                    .map(|n| (n, if crate::rtl::on() { n.1.left() - r.right() } else { r.left() - n.1.right() }))
+                    .filter(|(_, gap)| *gap >= -1.0)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(n, _)| n);
                 let above = || {
                     texts
                         .iter()

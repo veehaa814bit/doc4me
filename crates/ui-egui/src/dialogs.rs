@@ -105,21 +105,24 @@ const SPECIAL_REPLACE: &[(&str, &str)] = &[
 /// The Special ▾ menu button; returns the code picked.
 fn special_menu(ui: &mut Ui, extra: &FindExtra) -> Option<&'static str> {
     let mut picked = None;
-    ui.menu_button(format!("{} ▾", tl!("Special")), |ui| {
-        let wild_replace: &[(&str, &str)] = &[("Find What Expression", "\\1")];
-        let lists: [&[(&str, &str)]; 2] = match (extra.to_replace, extra.wildcards) {
-            (false, false) => [SPECIAL_FIND, &[]],
-            (false, true) => [SPECIAL_FIND_WILD, &[]],
-            (true, false) => [SPECIAL_REPLACE, &[]],
-            (true, true) => [wild_replace, SPECIAL_REPLACE],
-        };
-        for (name, code) in lists.into_iter().flatten() {
-            if ui.button(format!("{}   {code}", tl!(name))).clicked() {
-                picked = Some(*code);
-                ui.close();
+    ui.menu_button(
+        format!("{} ▾", tl!("Special")),
+        crate::rtl::inside(|ui| {
+            let wild_replace: &[(&str, &str)] = &[("Find What Expression", "\\1")];
+            let lists: [&[(&str, &str)]; 2] = match (extra.to_replace, extra.wildcards) {
+                (false, false) => [SPECIAL_FIND, &[]],
+                (false, true) => [SPECIAL_FIND_WILD, &[]],
+                (true, false) => [SPECIAL_REPLACE, &[]],
+                (true, true) => [wild_replace, SPECIAL_REPLACE],
+            };
+            for (name, code) in lists.into_iter().flatten() {
+                if ui.button(format!("{}   {code}", tl!(name))).clicked() {
+                    picked = Some(*code);
+                    ui.close();
+                }
             }
-        }
-    });
+        }),
+    );
     picked
 }
 
@@ -774,13 +777,16 @@ pub(crate) fn color_field(ui: &mut Ui, name: &str, theme: &[doc4me_doc::Rgb], va
         ui.painter().rect_stroke(r, 2.0, egui::Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         let label = if c.is_some() { value.clone() } else { tl!(none_label).to_string() };
         let full = format!("{}: {label}", name.trim_end_matches([':', '：', ' ']));
-        let menu = ui.menu_button(label, |ui| {
-            if ui.button(tl!(none_label)).clicked() {
-                *value = none_value.to_string();
-                ui.close();
-            }
-            crate::colors::field_menu(ui, theme, id, value);
-        });
+        let menu = ui.menu_button(
+            label,
+            crate::rtl::inside(|ui| {
+                if ui.button(tl!(none_label)).clicked() {
+                    *value = none_value.to_string();
+                    ui.close();
+                }
+                crate::colors::field_menu(ui, theme, id, value);
+            }),
+        );
         crate::widgets::name_field(&menu.response, &full);
     });
 }
@@ -1279,7 +1285,7 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
     });
     let mut new_hover = (0, 0);
     let mut clicked = None;
-    egui::Grid::new("tgp").spacing(vec2(2.0, 2.0)).min_col_width(16.0).min_row_height(16.0).show(ui, |ui| {
+    crate::rtl::Grid::new("tgp").spacing(vec2(2.0, 2.0)).min_col_width(16.0).min_row_height(16.0).show(ui, |ui| {
         for r in 1..=8 {
             for c in 1..=10 {
                 let (rect, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
@@ -1506,23 +1512,26 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     }
     let layer = egui::LayerId::new(egui::Order::Middle, id);
     let keys = crate::dialog_keys::before(ctx, layer, modal);
-    let shown = place_dialog(ctx, id, egui::Window::new(tl!(title)).id(id).collapsible(false).resizable(false)).open(&mut open).show(ctx, |ui| {
-        ui.set_min_width(340.0);
-        ctx.accesskit_node_builder(ui.unique_id(), |node| {
-            node.set_role(egui::accesskit::Role::Dialog);
-            node.set_label(tl!(title));
-            if modal {
-                node.set_modal();
+    let shown = place_dialog(ctx, id, egui::Window::new(tl!(title)).id(id).collapsible(false).resizable(false)).open(&mut open).show(
+        ctx,
+        crate::rtl::inside(|ui| {
+            ui.set_min_width(340.0);
+            ctx.accesskit_node_builder(ui.unique_id(), |node| {
+                node.set_role(egui::accesskit::Role::Dialog);
+                node.set_label(tl!(title));
+                if modal {
+                    node.set_modal();
+                }
+            });
+            if let Some(sc) = scratch.as_mut() {
+                std::mem::swap(&mut app.session, &mut sc.session);
             }
-        });
-        if let Some(sc) = scratch.as_mut() {
-            std::mem::swap(&mut app.session, &mut sc.session);
-        }
-        close = body(app, ui, &mut d);
-        if let Some(sc) = scratch.as_mut() {
-            std::mem::swap(&mut app.session, &mut sc.session);
-        }
-    });
+            close = body(app, ui, &mut d);
+            if let Some(sc) = scratch.as_mut() {
+                std::mem::swap(&mut app.session, &mut sc.session);
+            }
+        }),
+    );
     crate::dialog_keys::after(ctx, keys);
     if let Some(shown) = shown {
         // The first frame only measures it: nothing in it can take the keyboard yet.
@@ -1560,7 +1569,7 @@ pub(crate) fn buttons(ui: &mut Ui, ok: &str) -> (bool, bool) {
     let mut r = (false, false);
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 r.1 = true;
             }
@@ -1916,7 +1925,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             });
             ui.separator();
             if *tab == 0 {
-                egui::Grid::new("fontdlg").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fontdlg").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                     // Word's two font boxes when East Asian text is in use: the Latin text font and
                     // the Asian text font, each with its own list (type to find a font).
                     let latin_warning = app.font_dialog_warning(font);
@@ -1979,16 +1988,19 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.end_row();
                     ui.label(tl!("Language:"));
                     let lang_name = if lang.is_empty() { tl!("Automatic").to_string() } else { crate::language_names::shown(Some(lang)) };
-                    egui::ComboBox::from_id_salt("fontdlg_language").selected_text(lang_name).show_ui(ui, |ui| {
-                        if ui.pick_label(lang.is_empty(), tl!("Automatic")).clicked() {
-                            lang.clear();
-                        }
-                        for (tag, name) in crate::language_names::named() {
-                            if ui.pick_label(crate::language_names::same(lang, tag), name).clicked() {
-                                *lang = tag.to_string();
+                    egui::ComboBox::from_id_salt("fontdlg_language").selected_text(lang_name).show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            if ui.pick_label(lang.is_empty(), tl!("Automatic")).clicked() {
+                                lang.clear();
                             }
-                        }
-                    });
+                            for (tag, name) in crate::language_names::named() {
+                                if ui.pick_label(crate::language_names::same(lang, tag), name).clicked() {
+                                    *lang = tag.to_string();
+                                }
+                            }
+                        }),
+                    );
                     ui.end_row();
                     ui.label(tl!("Complex-script language:"));
                     let complex_languages = [("th-TH", "Thai"), ("ar-SA", "Arabic"), ("he-IL", "Hebrew")];
@@ -1996,11 +2008,14 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         .iter()
                         .find(|(tag, _)| tag.eq_ignore_ascii_case(lang_bidi))
                         .map_or_else(|| lang_bidi.clone(), |(_, name)| tl!(name).to_string());
-                    egui::ComboBox::from_id_salt("fontdlg_complex_language").selected_text(complex_name).show_ui(ui, |ui| {
-                        for (tag, name) in complex_languages {
-                            ui.pick_value(lang_bidi, tag.to_string(), tl!(name));
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("fontdlg_complex_language").selected_text(complex_name).show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for (tag, name) in complex_languages {
+                                ui.pick_value(lang_bidi, tag.to_string(), tl!(name));
+                            }
+                        }),
+                    );
                     ui.end_row();
                     ui.label(tl!("Font color:"));
                     let theme = app.session.doc.settings.theme_colors.clone();
@@ -2009,7 +2024,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 });
                 ui.separator();
                 ui.label(egui::RichText::new(tl!("Effects")).font(semibold(12.5)));
-                egui::Grid::new("fx").num_columns(2).show(ui, |ui| {
+                crate::rtl::Grid::new("fx").num_columns(2).show(ui, |ui| {
                     part_check(ui, mixed, "bold", bold, tl!("Bold"));
                     part_check(ui, mixed, "italic", italic, tl!("Italic"));
                     ui.end_row();
@@ -2041,7 +2056,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.end_row();
                 });
             } else if *tab == 1 {
-                egui::Grid::new("fontdlg_adv").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fontdlg_adv").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                     // Only what the user enters is held to a box's range: egui clamps the value
                     // already there by default, which would change the text just by showing the page.
                     // Word's Spacing box: Normal, Expanded or Condensed by an amount up to 1584 pt
@@ -2052,11 +2067,14 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         let mut kind = was;
                         let names = [crate::i18n::tc("spacing", "Normal"), tl!("Expanded"), tl!("Condensed")];
                         let shown = kind.and_then(|k| names.get(k)).copied().unwrap_or_default();
-                        egui::ComboBox::from_id_salt("fontdlg_spacing").selected_text(shown).show_ui(ui, |ui| {
-                            for (k, n) in names.iter().enumerate() {
-                                ui.pick_value(&mut kind, Some(k), *n);
-                            }
-                        });
+                        egui::ComboBox::from_id_salt("fontdlg_spacing").selected_text(shown).show_ui(
+                            ui,
+                            crate::rtl::inside(|ui| {
+                                for (k, n) in names.iter().enumerate() {
+                                    ui.pick_value(&mut kind, Some(k), *n);
+                                }
+                            }),
+                        );
                         let mut by = spacing.map(f32::abs);
                         if kind != was && by.unwrap_or(0.0) == 0.0 {
                             // Word starts a new expansion or condensing at 1 pt.
@@ -2113,16 +2131,19 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         .find(|(v, _)| *v == ligatures.as_str())
                         .map(|(_, n)| n.to_string())
                         .unwrap_or_else(|| ligatures.clone());
-                    egui::ComboBox::from_id_salt("fontdlg_ligatures").selected_text(shown).show_ui(ui, |ui| {
-                        for (v, n) in ligature_names {
-                            ui.pick_value(ligatures, v.to_string(), n);
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("fontdlg_ligatures").selected_text(shown).show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for (v, n) in ligature_names {
+                                ui.pick_value(ligatures, v.to_string(), n);
+                            }
+                        }),
+                    );
                     ui.end_row();
                 });
             } else if *tab == 2 {
                 ui.label(egui::RichText::new(tl!("Text Decoration")).font(semibold(12.5)));
-                egui::Grid::new("fontdlg_effects_decoration").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fontdlg_effects_decoration").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label(tl!("Underlining:"));
                     let styles = [
                         ("none", "(none)"),
@@ -2151,20 +2172,23 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     let kind = (!several).then_some(if *double_strike { 2 } else { usize::from(*strike) });
                     let names = ["(none)", "Single", "Double"];
                     let shown = kind.and_then(|k| names.get(k)).copied().unwrap_or_default();
-                    egui::ComboBox::from_id_salt("fontdlg_strike").selected_text(tl!(shown)).show_ui(ui, |ui| {
-                        for (k, label) in names.into_iter().enumerate() {
-                            if ui.pick_label(kind == Some(k), tl!(label)).clicked() {
-                                (*strike, *double_strike) = (k == 1, k == 2);
-                                settle(mixed, "strike");
-                                settle(mixed, "doubleStrike");
+                    egui::ComboBox::from_id_salt("fontdlg_strike").selected_text(tl!(shown)).show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for (k, label) in names.into_iter().enumerate() {
+                                if ui.pick_label(kind == Some(k), tl!(label)).clicked() {
+                                    (*strike, *double_strike) = (k == 1, k == 2);
+                                    settle(mixed, "strike");
+                                    settle(mixed, "doubleStrike");
+                                }
                             }
-                        }
-                    });
+                        }),
+                    );
                     ui.end_row();
                 });
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(tl!("Effects")).font(semibold(12.5)));
-                egui::Grid::new("fontdlg_effects_flags").num_columns(3).spacing(vec2(14.0, 6.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fontdlg_effects_flags").num_columns(3).spacing(vec2(14.0, 6.0)).show(ui, |ui| {
                     if part_check(ui, mixed, "caps", caps, tl!("All caps")) && *caps {
                         *small_caps = false;
                         settle(mixed, "smallCaps");
@@ -2197,7 +2221,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 } else {
                     Some(if *sub { 2 } else { 0 })
                 };
-                egui::Grid::new("fontdlg_position_vertical").num_columns(2).spacing(vec2(10.0, 7.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fontdlg_position_vertical").num_columns(2).spacing(vec2(10.0, 7.0)).show(ui, |ui| {
                     for (value, label) in [(0, "Normal"), (1, "Superscript"), (2, "Subscript")] {
                         if ui.radio(vertical == Some(value), tl!(label)).clicked() {
                             (*sup, *sub) = (value == 1, value == 2);
@@ -2214,7 +2238,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 });
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(tl!("Scale and Spacing")).font(semibold(12.5)));
-                egui::Grid::new("fontdlg_position_scale").num_columns(2).spacing(vec2(10.0, 7.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fontdlg_position_scale").num_columns(2).spacing(vec2(10.0, 7.0)).show(ui, |ui| {
                     ui.label(tl!("Scale width (%):"));
                     ui.add(crate::numfield::NumField::maybe(scale, 1.0).range(1.0..=600.0).speed(1.0).max_decimals(0).width(76.0));
                     ui.end_row();
@@ -2261,7 +2285,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.add_space(6.0);
                 ui.add_enabled_ui(*border_enabled && !mixed.iter().any(|m| m == "border"), |ui| {
                     ui.label(egui::RichText::new(tl!("Line")).font(semibold(12.5)));
-                    egui::Grid::new("fontdlg_character_border").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+                    crate::rtl::Grid::new("fontdlg_character_border").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                         ui.label(tl!("Style:"));
                         let styles = [
                             ("single", "Single"),
@@ -2283,11 +2307,14 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         let widths = [0.25_f32, 0.5, 0.75, 1.0, 1.5, 2.25];
                         egui::ComboBox::from_id_salt("fontdlg_character_border_width")
                             .selected_text(format!("{} {}", border_width, tl!("pt")))
-                            .show_ui(ui, |ui| {
-                                for width in widths {
-                                    ui.pick_value(border_width, width, format!("{width} {}", tl!("pt")));
-                                }
-                            });
+                            .show_ui(
+                                ui,
+                                crate::rtl::inside(|ui| {
+                                    for width in widths {
+                                        ui.pick_value(border_width, width, format!("{width} {}", tl!("pt")));
+                                    }
+                                }),
+                            );
                         ui.end_row();
                     });
                 });
@@ -2305,7 +2332,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.horizontal(|ui| {
                 reset = ui.button(tl!("Reset")).on_hover_text(tl!("Back to the formatting the text had when this opened")).clicked();
                 default_for = set_default_menu(ui);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
                     let ok = crate::dialog_keys::answered(&ui.add(crate::widgets::primary_button(ui, tl!("OK"))));
                     let cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
                     result = (ok, cancel);
@@ -2492,15 +2519,15 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 }
             });
             ui.add_space(6.0);
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
+            crate::rtl::horizontal_top(ui, |ui| {
+                crate::rtl::vertical(ui, |ui| {
                     ui.label(tl!("Text:"));
                     ui.add(crate::widgets::text_line(text).desired_width(110.0).char_limit(2));
                     ui.add_space(6.0);
                     enclose_preview(ui, style, text, shape);
                 });
                 ui.add_space(12.0);
-                ui.vertical(|ui| {
+                crate::rtl::vertical(ui, |ui| {
                     ui.label(tl!("Enclosure"));
                     for (v, l) in [("circle", "Circle"), ("square", "Square"), ("triangle", "Triangle"), ("diamond", "Diamond")] {
                         ui.add_enabled_ui(style != "none", |ui| ui.pick_value(shape, v.to_string(), tl!(l)));
@@ -2533,7 +2560,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ok || cancel || sub.is_some()
         }
         Dialog::InsertTable { rows, cols } => {
-            egui::Grid::new("it").num_columns(2).show(ui, |ui| {
+            crate::rtl::Grid::new("it").num_columns(2).show(ui, |ui| {
                 ui.label(tl!("Number of columns:"));
                 ui.add(egui::DragValue::new(cols).range(1..=63).clamp_existing_to_range(false));
                 ui.end_row();
@@ -2557,7 +2584,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             {
                 *stats = v;
             }
-            egui::Grid::new("wc").num_columns(2).spacing(vec2(30.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("wc").num_columns(2).spacing(vec2(30.0, 6.0)).show(ui, |ui| {
                 for (l, k) in [
                     ("Pages", "pages"),
                     ("Words", "words"),
@@ -2643,7 +2670,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ("right", "Right"),
                 ("rightVertical", "Right (vertical)"),
             ];
-            egui::Grid::new("phonetic").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("phonetic").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("Base text:"));
                 ui.label(egui::RichText::new(base.as_str()).strong());
                 ui.end_row();
@@ -2652,11 +2679,14 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.end_row();
                 ui.label(tl!("Alignment:"));
                 let shown = ALIGNS.iter().find(|(k, _)| k == align).map_or("Center", |(_, l)| l);
-                egui::ComboBox::from_id_salt("phonetic_align").selected_text(tl!(shown)).show_ui(ui, |ui| {
-                    for (k, l) in ALIGNS {
-                        ui.pick_value(align, k.to_string(), tl!(l));
-                    }
-                });
+                egui::ComboBox::from_id_salt("phonetic_align").selected_text(tl!(shown)).show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (k, l) in ALIGNS {
+                            ui.pick_value(align, k.to_string(), tl!(l));
+                        }
+                    }),
+                );
                 ui.end_row();
                 ui.label(tl!("Offset (pt):"));
                 ui.add(egui::DragValue::new(offset).speed(0.5).range(-100.0..=100.0).clamp_existing_to_range(false));
@@ -2679,7 +2709,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ok || cancel || remove
         }
         Dialog::FitText { width, existing } => {
-            egui::Grid::new("fit_text").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("fit_text").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("New text width (pt):"));
                 ui.add(egui::DragValue::new(width).speed(0.5).range(1.0..=doc4me_doc::props::MAX_FIT_TEXT).clamp_existing_to_range(false));
                 ui.end_row();
@@ -2717,11 +2747,14 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.horizontal(|ui| {
                         ui.label(tl!("Bracket pair:"));
                         let shown = PAIRS.iter().find(|(k, _)| k == brackets).map_or("( )", |(_, l)| l);
-                        egui::ComboBox::from_id_salt("two_lines_brackets").selected_text(shown).show_ui(ui, |ui| {
-                            for (k, l) in PAIRS {
-                                ui.pick_value(brackets, k.to_string(), l);
-                            }
-                        });
+                        egui::ComboBox::from_id_salt("two_lines_brackets").selected_text(shown).show_ui(
+                            ui,
+                            crate::rtl::inside(|ui| {
+                                for (k, l) in PAIRS {
+                                    ui.pick_value(brackets, k.to_string(), l);
+                                }
+                            }),
+                        );
                     });
                 });
             });
@@ -2740,7 +2773,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ok || cancel || remove
         }
         Dialog::NewStyle { name, based_on, back } => {
-            egui::Grid::new("ns").num_columns(2).show(ui, |ui| {
+            crate::rtl::Grid::new("ns").num_columns(2).show(ui, |ui| {
                 ui.label(tl!("Name:"));
                 ui.add(crate::widgets::text_line(name));
                 ui.end_row();
@@ -2856,7 +2889,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ui.add_space(8.0);
             let buttons = ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
                     let cancel = ui.button(tl!("Cancel"));
                     let dont_save = ui.button(tl!("Don't Save"));
                     let save = ui.add(crate::widgets::primary_button(ui, tl!("Save")));
@@ -3009,7 +3042,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::EncryptPassword { password, confirm, message } => {
             ui.label(tl!("Anyone who opens the document will need this password."));
             ui.add_space(4.0);
-            egui::Grid::new("encrypt_password").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("encrypt_password").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("Password:"));
                 ui.add(egui::TextEdit::singleline(password.as_mut_string()).password(true).desired_width(220.0));
                 ui.end_row();
@@ -3160,16 +3193,19 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 "Insert one text or another, depending on a field's value."
             }));
             ui.add_space(4.0);
-            egui::Grid::new("merge_rule").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("merge_rule").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("Field:"));
                 if fields.is_empty() {
                     ui.add(crate::widgets::text_line(field));
                 } else {
-                    egui::ComboBox::from_id_salt("merge_rule_field").selected_text(field.as_str()).width(200.0).show_ui(ui, |ui| {
-                        for f in fields.iter() {
-                            ui.pick_value(field, f.clone(), f);
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("merge_rule_field").selected_text(field.as_str()).width(200.0).show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for f in fields.iter() {
+                                ui.pick_value(field, f.clone(), f);
+                            }
+                        }),
+                    );
                 }
                 ui.end_row();
                 ui.label(tl!("Equals:"));
@@ -3198,7 +3234,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             } else {
                 ui.label(tl!("The recipient-list field that fills each part of an address block and greeting line."));
                 ui.add_space(4.0);
-                egui::Grid::new("match_fields").num_columns(2).spacing(vec2(24.0, 6.0)).striped(true).show(ui, |ui| {
+                crate::rtl::Grid::new("match_fields").num_columns(2).spacing(vec2(24.0, 6.0)).striped(true).show(ui, |ui| {
                     for (part, key) in ADDRESS_PARTS {
                         ui.label(tl!(part));
                         match address.get(key).and_then(Value::as_str) {
@@ -3337,43 +3373,46 @@ fn recipient_list(
     let can_remove = fields.len() > 1;
     let mut remove_row = None;
     let mut x_w = X_W;
-    egui::ScrollArea::horizontal().id_salt("recipients_h").max_width(720.0).show(ui, |ui| {
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                for (i, f) in fields.iter_mut().enumerate() {
-                    let edit = egui::TextEdit::singleline(f).font(egui::TextStyle::Button).hint_text(tl!("Field name"));
-                    crate::widgets::name_field(&ui.add_sized([CELL_W, ROW_H - 4.0], edit), tl!("Field name"));
-                    let x = ui.add_enabled(can_remove, egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove field"));
-                    crate::widgets::name_button(&x, tl!("Remove field"));
-                    x_w = x.rect.width();
-                    if x.clicked() {
-                        remove_field = Some(i);
-                    }
-                }
-            });
-            ui.separator();
-            egui::ScrollArea::vertical().id_salt("recipients_v").max_height(260.0).show_rows(ui, ROW_H, visible.len(), |ui, range| {
-                for &r in visible.get(range).unwrap_or_default() {
-                    let Some(row) = rows.get_mut(r) else { continue };
-                    ui.horizontal(|ui| {
-                        for (i, c) in row.iter_mut().enumerate() {
-                            // A record keeps its boxes' identity whatever rows are shown around it.
-                            let id = egui::Id::unique(("recipient_cell", r, i));
-                            let cell = ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c).id(id));
-                            crate::widgets::name_field(&cell, fields.get(i).map_or("", String::as_str));
-                            view.in_cell |= cell.has_focus();
-                            // Under the field's remove button.
-                            ui.allocate_exact_size(vec2(x_w, X_W), Sense::hover());
-                        }
-                        let x = ui.add(egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove recipient"));
-                        crate::widgets::name_button(&x, tl!("Remove recipient"));
+    crate::rtl::left_to_right(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt("recipients_h").max_width(720.0).show(ui, |ui| {
+            crate::rtl::vertical(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (i, f) in fields.iter_mut().enumerate() {
+                        let edit = egui::TextEdit::singleline(f).font(egui::TextStyle::Button).hint_text(tl!("Field name"));
+                        crate::widgets::name_field(&ui.add_sized([CELL_W, ROW_H - 4.0], edit), tl!("Field name"));
+                        let x =
+                            ui.add_enabled(can_remove, egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove field"));
+                        crate::widgets::name_button(&x, tl!("Remove field"));
+                        x_w = x.rect.width();
                         if x.clicked() {
-                            remove_row = Some(r);
+                            remove_field = Some(i);
                         }
-                    });
-                }
+                    }
+                });
+                ui.separator();
+                egui::ScrollArea::vertical().id_salt("recipients_v").max_height(260.0).show_rows(ui, ROW_H, visible.len(), |ui, range| {
+                    for &r in visible.get(range).unwrap_or_default() {
+                        let Some(row) = rows.get_mut(r) else { continue };
+                        ui.horizontal(|ui| {
+                            for (i, c) in row.iter_mut().enumerate() {
+                                // A record keeps its boxes' identity whatever rows are shown around it.
+                                let id = egui::Id::unique(("recipient_cell", r, i));
+                                let cell = ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c).id(id));
+                                crate::widgets::name_field(&cell, fields.get(i).map_or("", String::as_str));
+                                view.in_cell |= cell.has_focus();
+                                // Under the field's remove button.
+                                ui.allocate_exact_size(vec2(x_w, X_W), Sense::hover());
+                            }
+                            let x = ui.add(egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove recipient"));
+                            crate::widgets::name_button(&x, tl!("Remove recipient"));
+                            if x.clicked() {
+                                remove_row = Some(r);
+                            }
+                        });
+                    }
+                });
             });
-        });
+        })
     });
     if let Some(i) = remove_field.filter(|_| fields.len() > 1) {
         fields.remove(i);
@@ -3436,7 +3475,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         ui.label(egui::RichText::new(tl!(s)).font(semibold(12.5)));
     };
     heading(ui, "Table");
-    egui::Grid::new("tp_table").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tp_table").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.checkbox(&mut f.width_on, tl!("Preferred width:"));
         ui.add_enabled(f.width_on, len(&mut f.width, 0.1, unit));
         ui.end_row();
@@ -3475,15 +3514,18 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         ui.end_row();
     });
     heading(ui, "Row");
-    egui::Grid::new("tp_row").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tp_row").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         part_check(ui, &mut f.mixed, "rowHeight", &mut f.row_height_on, tl!("Specify height:"));
         ui.horizontal(|ui| {
             ui.add_enabled(f.row_height_on, len(&mut f.row_height, 0.02, unit));
             ui.add_enabled_ui(f.row_height_on, |ui| {
-                egui::ComboBox::from_id_salt("tp_rule").selected_text(tl!(if f.row_exact { "Exactly" } else { "At least" })).show_ui(ui, |ui| {
-                    ui.pick_value(&mut f.row_exact, false, tl!("At least"));
-                    ui.pick_value(&mut f.row_exact, true, tl!("Exactly"));
-                });
+                egui::ComboBox::from_id_salt("tp_rule").selected_text(tl!(if f.row_exact { "Exactly" } else { "At least" })).show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        ui.pick_value(&mut f.row_exact, false, tl!("At least"));
+                        ui.pick_value(&mut f.row_exact, true, tl!("Exactly"));
+                    }),
+                );
             });
         });
         ui.end_row();
@@ -3491,13 +3533,13 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     part_check(ui, &mut f.mixed, "allowBreak", &mut f.allow_break, tl!("Allow row to break across pages"));
     part_check(ui, &mut f.mixed, "headerRow", &mut f.header_row, tl!("Repeat as header row on each page"));
     heading(ui, "Column");
-    egui::Grid::new("tp_col").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tp_col").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Preferred width:"));
         ui.add(len(&mut f.column_width, 0.1, unit));
         ui.end_row();
     });
     heading(ui, "Cell");
-    egui::Grid::new("tp_cell").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tp_cell").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         part_check(ui, &mut f.mixed, "cellWidth", &mut f.cell_width_on, tl!("Preferred width:"));
         ui.add_enabled(f.cell_width_on, len(&mut f.cell_width, 0.1, unit));
         ui.end_row();
@@ -3518,16 +3560,19 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
 /// The Set As Default button of the Font and Paragraph dialogs: for this document or for new ones
 /// too, as the `scope` of the command.
 pub(crate) fn set_default_menu(ui: &mut Ui) -> Option<&'static str> {
-    ui.menu_button(tl!("Set As Default"), |ui| {
-        let mut scope = None;
-        for (label, value) in [(tl!("This document"), "document"), (tl!("When creating new documents"), "new")] {
-            if ui.button(label).clicked() {
-                scope = Some(value);
-                ui.close();
+    ui.menu_button(
+        tl!("Set As Default"),
+        crate::rtl::inside(|ui| {
+            let mut scope = None;
+            for (label, value) in [(tl!("This document"), "document"), (tl!("When creating new documents"), "new")] {
+                if ui.button(label).clicked() {
+                    scope = Some(value);
+                    ui.close();
+                }
             }
-        }
-        scope
-    })
+            scope
+        }),
+    )
     .inner
     .flatten()
 }
@@ -3561,10 +3606,13 @@ fn manage_styles(app: &mut WordApp, ui: &mut Ui, alphabetical: &mut bool, select
         ui.label(tl!("Sort order:"));
         egui::ComboBox::from_id_salt("manage_styles_sort")
             .selected_text(if *alphabetical { tl!("Alphabetical") } else { tl!("As Recommended") })
-            .show_ui(ui, |ui| {
-                ui.pick_value(alphabetical, false, tl!("As Recommended"));
-                ui.pick_value(alphabetical, true, tl!("Alphabetical"));
-            });
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    ui.pick_value(alphabetical, false, tl!("As Recommended"));
+                    ui.pick_value(alphabetical, true, tl!("Alphabetical"));
+                }),
+            );
     });
     let t = Tokens::get(ui.ctx());
     let shown = egui::Id::unique("manage_styles_shown");
@@ -3659,7 +3707,7 @@ fn manage_styles(app: &mut WordApp, ui: &mut Ui, alphabetical: &mut bool, select
 fn close_button(ui: &mut Ui) -> bool {
     ui.add_space(8.0);
     let mut close = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
         close |= ui.add(crate::widgets::primary_button(ui, tl!("Close"))).clicked();
     });
     close

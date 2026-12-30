@@ -104,7 +104,7 @@ fn help_body(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> (bool, bool)
         |ui, range| {
             for index in range {
                 let Some(row) = rows.get(index) else { continue };
-                ui.vertical(|ui| {
+                crate::rtl::vertical(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(crate::tl!(row.label)).strong());
                         if app.ui.wp_help.shortcuts && !row.keys.is_empty() {
@@ -121,7 +121,7 @@ fn help_body(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> (bool, bool)
 
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             close = ui.button(crate::tl!("Close")).clicked();
         });
     });

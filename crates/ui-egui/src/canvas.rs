@@ -2228,7 +2228,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         if let Some(at) = app.canvas.context_at {
             menu = menu.anchor(egui::PopupAnchor::Position(at));
         }
-        let shown = menu.show(|ui| context_menu(app, ui));
+        let shown = menu.show(crate::rtl::inside(|ui| context_menu(app, ui)));
         // Stand down while the context menu owns the pointer so the two never double up;
         // `context_menu_opened` also covers the click that dismisses the menu.
         app.canvas.context_menu_open = resp.context_menu_opened();

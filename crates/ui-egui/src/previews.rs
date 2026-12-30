@@ -132,13 +132,19 @@ impl Previews {
                     let sz = h.size_vec2() / ui.ctx().pixels_per_point();
                     ui.painter().image(
                         h.id(),
-                        Rect::from_min_size(pos2(r.min.x + 6.0, r.center().y - sz.y / 2.0), sz),
+                        crate::rtl::flip(r, Rect::from_min_size(pos2(r.min.x + 6.0, r.center().y - sz.y / 2.0), sz)),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                         t.text,
                     );
                 }
                 None => {
-                    ui.painter().text(pos2(r.min.x + 8.0, r.center().y), egui::Align2::LEFT_CENTER, name, regular(12.0), t.text);
+                    ui.painter().text(
+                        crate::rtl::flip_pos(r, pos2(r.min.x + 8.0, r.center().y)),
+                        crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                        name,
+                        regular(12.0),
+                        t.text,
+                    );
                 }
             }
             resp
@@ -477,6 +483,7 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
     for (k, (id, name)) in styles.iter().skip(start).take(visible).enumerate() {
         let r =
             Rect::from_min_size(pos2(area.min.x + 3.0 + k as f32 * (STYLE_TILE.x + 2.0), area.min.y + 3.0), vec2(STYLE_TILE.x, area.height() - 6.0));
+        let r = crate::rtl::flip(area, r);
         let resp = style_tile(app, ui, r, (id, name), *id == current, skey);
         if resp.hovered() {
             over = Some(id.clone());
@@ -484,6 +491,7 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
     }
     // Scroll arrows and "more".
     let ar = Rect::from_min_max(pos2(area.max.x - 16.0, area.min.y + 2.0), pos2(area.max.x - 2.0, area.max.y - 2.0));
+    let ar = crate::rtl::flip(area, ar);
     let thirds = ar.height() / 3.0;
     for (i, (icon, delta)) in [("chevronUp", -1i32), ("chevronDown", 1), ("more", 0)].iter().enumerate() {
         let br = Rect::from_min_size(pos2(ar.min.x, ar.min.y + thirds * i as f32), vec2(ar.width(), thirds));
@@ -528,7 +536,7 @@ fn all_styles(
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(more));
     }
     let mut over = None;
-    egui::Popup::menu(more).anchor(strip).show(|ui| {
+    egui::Popup::menu(more).anchor(strip).show(crate::rtl::inside(|ui| {
         const ACROSS: usize = 6;
         crate::ribbon_keys::focus_first(ui);
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
@@ -559,7 +567,7 @@ fn all_styles(
         crate::ribbon::mi(ui, app, "Create a Style", "styles.create", json!({}));
         crate::ribbon::mi(ui, app, "Clear All Formatting", "format.clear", json!({}));
         crate::ribbon::mi(ui, app, "Apply Styles", "styles.apply", json!({}));
-    });
+    }));
     over
 }
 
@@ -602,7 +610,7 @@ fn style_tile(app: &mut WordApp, ui: &mut Ui, r: Rect, (id, name): (&str, &str),
     let label_pos = pos2(r.center().x - galley.size().x / 2.0, r.max.y - 9.0 - galley.size().y / 2.0);
     ui.painter().with_clip_rect(r).galley(label_pos, galley, t.text);
     // Right-click a tile: the same style actions as the Styles pane.
-    resp.context_menu(|ui| {
+    resp.context_menu(crate::rtl::inside(|ui| {
         if crate::widgets::menu_choice(ui, tl!("Update to Match Selection")).clicked() {
             let _ = app.run("styles.updateToMatch", json!({"style": id}));
             ui.close();
@@ -611,7 +619,7 @@ fn style_tile(app: &mut WordApp, ui: &mut Ui, r: Rect, (id, name): (&str, &str),
             app.dialog = crate::dialogs::Dialog::modify_style(app, id);
             ui.close();
         }
-    });
+    }));
     if resp.clicked() {
         app.canvas.preview_spent = Some("style_gallery");
         let _ = app.run("para.style", json!({"style": id}));

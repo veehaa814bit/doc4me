@@ -316,7 +316,7 @@ fn attributes_body(
                             }
                         }
                     });
-                    egui::Grid::new("xml_attribute_editor").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
+                    crate::rtl::Grid::new("xml_attribute_editor").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                         ui.label(crate::tl!("Name:"));
                         ui.add(crate::widgets::text_line(name));
                         ui.end_row();
@@ -392,11 +392,14 @@ fn store_picker(ui: &mut Ui, id: &'static str, stores: &[XmlStore], selected: &m
         *selected = stores.first().map_or_else(String::new, |store| store.id.clone());
     }
     let shown = stores.iter().find(|store| store.id == *selected).map_or("", |store| store.id.as_str());
-    egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
-        for store in stores {
-            ui.pick_value(selected, store.id.clone(), store.id.as_str());
-        }
-    });
+    egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for store in stores {
+                ui.pick_value(selected, store.id.clone(), store.id.as_str());
+            }
+        }),
+    );
     *selected != before
 }
 

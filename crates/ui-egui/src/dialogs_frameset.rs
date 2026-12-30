@@ -208,7 +208,7 @@ pub(crate) fn open(name: &str, app: &mut WordApp) -> Option<FramesetDialog> {
 /// Render the form. `true` closes it; invalid or refused saves leave the edited values in place.
 pub(crate) fn body(app: &mut WordApp, ui: &mut Ui, dialog: &mut FramesetDialog) -> bool {
     let form = &mut dialog.form;
-    egui::Grid::new("frameset_properties").num_columns(2).spacing([12.0, 7.0]).show(ui, |ui| {
+    crate::rtl::Grid::new("frameset_properties").num_columns(2).spacing([12.0, 7.0]).show(ui, |ui| {
         ui.label(crate::tl!("Rows:"));
         ui.add(crate::widgets::text_line(&mut form.rows).hint_text(crate::tl!("e.g. 25%,*")));
         ui.end_row();
@@ -225,11 +225,14 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut Ui, dialog: &mut FramesetDialog) 
                 2 => "Hide",
                 _ => "Default",
             }))
-            .show_ui(ui, |ui| {
-                ui.pick_value(&mut form.frame_border, 0, crate::tl!("Default"));
-                ui.pick_value(&mut form.frame_border, 1, crate::tl!("Show"));
-                ui.pick_value(&mut form.frame_border, 2, crate::tl!("Hide"));
-            });
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    ui.pick_value(&mut form.frame_border, 0, crate::tl!("Default"));
+                    ui.pick_value(&mut form.frame_border, 1, crate::tl!("Show"));
+                    ui.pick_value(&mut form.frame_border, 2, crate::tl!("Hide"));
+                }),
+            );
         ui.end_row();
         ui.label(crate::tl!("Frame spacing:"));
         ui.add(crate::widgets::text_line(&mut form.spacing).hint_text(crate::tl!("Pixels (0–100)")));
@@ -269,12 +272,15 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut Ui, dialog: &mut FramesetDialog) 
                             3 => "No",
                             _ => "Default",
                         }))
-                        .show_ui(ui, |ui| {
-                            ui.pick_value(&mut frame.scrolling, 0, crate::tl!("Default"));
-                            ui.pick_value(&mut frame.scrolling, 1, crate::tl!("Auto"));
-                            ui.pick_value(&mut frame.scrolling, 2, crate::tl!("Yes"));
-                            ui.pick_value(&mut frame.scrolling, 3, crate::tl!("No"));
-                        });
+                        .show_ui(
+                            ui,
+                            crate::rtl::inside(|ui| {
+                                ui.pick_value(&mut frame.scrolling, 0, crate::tl!("Default"));
+                                ui.pick_value(&mut frame.scrolling, 1, crate::tl!("Auto"));
+                                ui.pick_value(&mut frame.scrolling, 2, crate::tl!("Yes"));
+                                ui.pick_value(&mut frame.scrolling, 3, crate::tl!("No"));
+                            }),
+                        );
                 });
                 ui.horizontal(|ui| {
                     ui.label(crate::tl!("Margin width:"));

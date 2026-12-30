@@ -111,7 +111,7 @@ pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &st
             .default_rect(left)
             .constrain_to(screen)
             .frame(frame.corner_radius(6).shadow(ui.style().visuals.window_shadow))
-            .show(ui.ctx(), contents);
+            .show(ui.ctx(), crate::rtl::inside(contents));
         // Kept for the next start once a drag of the pane or of its edge is over.
         if let Some(shown) = shown
             && !ui.input(|i| i.pointer.any_down())
@@ -126,7 +126,7 @@ pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &st
         // Each side keeps its own width.
         let id = egui::Id::unique((key, place == "left"));
         let panel = if place == "left" { egui::Panel::left(id) } else { egui::Panel::right(id) };
-        let _shown = panel.default_size(width).resizable(true).frame(frame).show(ui, contents);
+        let _shown = panel.default_size(width).resizable(true).frame(frame).show(ui, crate::rtl::inside(contents));
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(shown_at(key), _shown.response.rect));
     }
@@ -290,15 +290,15 @@ pub(crate) fn header(ui: &mut Ui, title: &str) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
         let title = ui.add(egui::Label::new(egui::RichText::new(tl!(title)).font(semibold(15.0))).sense(egui::Sense::click()));
-        title.on_hover_text(tl!("Right-click to move this pane")).context_menu(|ui| {
+        title.on_hover_text(tl!("Right-click to move this pane")).context_menu(crate::rtl::inside(|ui| {
             for (dock, label) in [("left", "Dock on the Left"), ("right", "Dock on the Right"), ("float", "Float")] {
                 if ui.button(tl!(label)).clicked() {
                     ui.ctx().data_mut(|d| d.insert_temp::<&'static str>(dock_request(), dock));
                     ui.close();
                 }
             }
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        }));
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             // Drawn, not the "✕" character: the interface fonts have no glyph for it.
             if crate::widgets::icon_button(ui, "close", tl!("Close")).clicked() {
                 close = true;
@@ -522,7 +522,7 @@ fn page_thumbnails(app: &mut WordApp, ui: &mut Ui) {
         let width = ((ui.available_width() - 24.0 - GAP) / 2.0).clamp(40.0, 160.0);
         let indent = ((ui.available_width() - 2.0 * width - GAP) / 2.0).max(0.0);
         for row in spread_rows(layout.pages.len()) {
-            ui.horizontal_top(|ui| {
+            crate::rtl::horizontal_top(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space(indent);
                 for (column, slot) in row.into_iter().enumerate() {
@@ -574,7 +574,7 @@ fn set_two_columns(ctx: &egui::Context, two: bool) {
 fn pages_columns_toggle(app: &WordApp, ui: &mut Ui) {
     let two = two_columns(app, ui.ctx());
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.pick_label(two, tl!("Facing pages")).clicked() {
                 set_two_columns(ui.ctx(), true);
             }
@@ -710,7 +710,7 @@ fn clipboard(app: &mut WordApp, ui: &mut Ui) {
                     let _ = app.run("edit.pasteClipboardItem", json!({"index": i}));
                     app.canvas.want_focus = true;
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Min), |ui| {
                     if ui.small_button(tl!("Delete")).clicked() {
                         let _ = app.run("edit.deleteClipboardItem", json!({"index": i}));
                         app.canvas.want_focus = true;
@@ -723,14 +723,17 @@ fn clipboard(app: &mut WordApp, ui: &mut Ui) {
 }
 
 fn styles(app: &mut WordApp, ui: &mut Ui) {
-    ui.menu_button(tl!("Position"), |ui| {
-        for (label, dock) in [("Left", "left"), ("Right", "right"), ("Floating", "float")] {
-            if ui.button(tl!(label)).clicked() {
-                let _ = app.run("view.stylesPaneDock", json!({"dock": dock}));
-                ui.close();
+    ui.menu_button(
+        tl!("Position"),
+        crate::rtl::inside(|ui| {
+            for (label, dock) in [("Left", "left"), ("Right", "right"), ("Floating", "float")] {
+                if ui.button(tl!(label)).clicked() {
+                    let _ = app.run("view.stylesPaneDock", json!({"dock": dock}));
+                    ui.close();
+                }
             }
-        }
-    });
+        }),
+    );
 
     if header(ui, "Styles") {
         let _ = app.run("view.stylesPane", json!({"value": false}));
@@ -778,14 +781,14 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
         for (id, name, is_char) in list {
             ui.horizontal(|ui| {
                 let r = ui.pick_label(id == cur, &name);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(if is_char { "a" } else { "¶" }).weak());
                 });
                 if r.clicked() {
                     let _ = app.run("para.style", json!({"style": id}));
                     app.canvas.want_focus = true;
                 }
-                r.context_menu(|ui| {
+                r.context_menu(crate::rtl::inside(|ui| {
                     if crate::widgets::menu_choice(ui, tl!("Modify…")).clicked() {
                         app.dialog = crate::dialogs::Dialog::modify_style(app, &id);
                         ui.close();
@@ -800,7 +803,7 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
                         let _ = app.run("styles.delete", json!({"style": id}));
                         ui.close();
                     }
-                });
+                }));
             });
         }
     });
@@ -1321,7 +1324,7 @@ fn level_row(ui: &mut Ui, t: &Tokens, caption: &str, value: &str, dim: bool, tip
             let text = egui::RichText::new(value).font(regular(12.5)).color(if dim { t.text_disabled } else { t.text });
             ui.add(egui::Label::new(text).wrap());
         });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Min), |ui| {
             let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), egui::Sense::click());
             let enabled = !disabled;
             if enabled && resp.hovered() {
@@ -1633,10 +1636,10 @@ mod navigation_tests {
             let mut panel_rect = egui::Rect::NOTHING;
             let mut heading_rect = egui::Rect::NOTHING;
             let output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                let result = egui::Panel::left("navigation_test")
-                    .default_size(width)
-                    .resizable(true)
-                    .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| crate::nav_tree::row(ui, level, &text, true, None).0).inner);
+                let result = egui::Panel::left("navigation_test").default_size(width).resizable(true).show(
+                    ui,
+                    crate::rtl::inside(|ui| egui::ScrollArea::vertical().show(ui, |ui| crate::nav_tree::row(ui, level, &text, true, None).0).inner),
+                );
                 panel_rect = result.response.rect;
                 heading_rect = result.inner.rect;
             });

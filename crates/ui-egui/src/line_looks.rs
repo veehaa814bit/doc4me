@@ -185,14 +185,17 @@ pub fn combo<T: PartialEq + Copy>(ui: &mut Ui, id: egui::Id, width: f32, current
     // A fixed list that never changes while open, so egui's combo box is fine here (the apps'
     // own wrappers can't be reached from this shared crate).
     #[allow(clippy::disallowed_types)]
-    let combo = egui::ComboBox::from_id_salt(id).width(width).selected_text(text).show_ui(ui, |ui| {
-        for item in items {
-            let on = Some(item.value) == current;
-            if swatch(ui, vec2(width, 22.0), item.look, item.name, on).clicked() {
-                picked = Some(item.value);
+    let combo = egui::ComboBox::from_id_salt(id).width(width).selected_text(text).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for item in items {
+                let on = Some(item.value) == current;
+                if swatch(ui, vec2(width, 22.0), item.look, item.name, on).clicked() {
+                    picked = Some(item.value);
+                }
             }
-        }
-    });
+        }),
+    );
     if let Some(Item { look: Some(look), .. }) = now {
         // Clear of the box's arrow on the right.
         let r = combo.response.rect;

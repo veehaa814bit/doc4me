@@ -69,10 +69,13 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         }
 
         let mut layout = info.get("layout").and_then(Value::as_str).unwrap_or("general").to_string();
-        egui::ComboBox::from_label(tl!("Layout")).selected_text(if layout == "report" { tl!("Report") } else { tl!("General") }).show_ui(ui, |ui| {
-            ui.pick_value(&mut layout, "general".into(), tl!("General"));
-            ui.pick_value(&mut layout, "report".into(), tl!("Thai report"));
-        });
+        egui::ComboBox::from_label(tl!("Layout")).selected_text(if layout == "report" { tl!("Report") } else { tl!("General") }).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.pick_value(&mut layout, "general".into(), tl!("General"));
+                ui.pick_value(&mut layout, "report".into(), tl!("Thai report"));
+            }),
+        );
         if info.get("layout").and_then(Value::as_str) != Some(&layout) {
             change(app, &mut pane, kind, &info, "layout", json!(layout));
         }
@@ -86,11 +89,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let choices: &[&str] =
                 if kind == "tables" { &["Table", "ตารางที่"] } else { &["Figure", "ภาพที่", "รูปที่"] };
             let mut label = info.get("label").and_then(Value::as_str).unwrap_or(choices[0]).to_string();
-            egui::ComboBox::from_label(tl!("Caption label")).selected_text(tl!(&label)).show_ui(ui, |ui| {
-                for choice in choices {
-                    ui.pick_value(&mut label, (*choice).to_string(), tl!(choice));
-                }
-            });
+            egui::ComboBox::from_label(tl!("Caption label")).selected_text(tl!(&label)).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for choice in choices {
+                        ui.pick_value(&mut label, (*choice).to_string(), tl!(choice));
+                    }
+                }),
+            );
             if info.get("label").and_then(Value::as_str) != Some(&label) {
                 change(app, &mut pane, kind, &info, "label", json!(label));
             }
@@ -101,11 +107,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     "none" => tl!("Title only"),
                     _ => tl!("Label, number and title"),
                 })
-                .show_ui(ui, |ui| {
-                    ui.pick_value(&mut mode, "full".into(), tl!("Label, number and title"));
-                    ui.pick_value(&mut mode, "number".into(), tl!("Number only"));
-                    ui.pick_value(&mut mode, "none".into(), tl!("Title only"));
-                });
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        ui.pick_value(&mut mode, "full".into(), tl!("Label, number and title"));
+                        ui.pick_value(&mut mode, "number".into(), tl!("Number only"));
+                        ui.pick_value(&mut mode, "none".into(), tl!("Title only"));
+                    }),
+                );
             if info.get("show").and_then(Value::as_str) != Some(&mode) {
                 change(app, &mut pane, kind, &info, "show", json!(mode));
             }
@@ -125,11 +134,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 "underscore" => "Underline",
                 _ => "None",
             }))
-            .show_ui(ui, |ui| {
-                for (value, label) in [("dot", "Dots"), ("hyphen", "Hyphens"), ("underscore", "Underline"), ("none", "None")] {
-                    ui.pick_value(&mut leader, value.into(), tl!(label));
-                }
-            });
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (value, label) in [("dot", "Dots"), ("hyphen", "Hyphens"), ("underscore", "Underline"), ("none", "None")] {
+                        ui.pick_value(&mut leader, value.into(), tl!(label));
+                    }
+                }),
+            );
         if info.get("leader").and_then(Value::as_str) != Some(&leader) {
             change(app, &mut pane, kind, &info, "leader", json!(leader));
         }

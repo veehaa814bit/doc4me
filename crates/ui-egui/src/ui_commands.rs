@@ -336,22 +336,26 @@ pub(crate) fn focus_strip(app: &mut WordApp, ui: &mut Ui) {
         .exact_size(20.0)
         .show_separator_line(false)
         .frame(egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)))
-        .show(ui, |ui| {
-            ui.centered_and_justified(|ui| {
-                let button = egui::Button::new(egui::RichText::new(tl!("Show Ribbon")).font(medium(11.0)).color(t.text_dim))
-                    .frame(false)
-                    .min_size(vec2(120.0, 18.0));
-                if ui.add(button).clicked() {
-                    app.ribbon_dropped = true;
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.centered_and_justified(|ui| {
+                    let button = egui::Button::new(egui::RichText::new(tl!("Show Ribbon")).font(medium(11.0)).color(t.text_dim))
+                        .frame(false)
+                        .min_size(vec2(120.0, 18.0));
+                    if ui.add(button).clicked() {
+                        app.ribbon_dropped = true;
+                    }
+                });
+                // Focus hides the button that turned it on: a way out for the mouse, over the strip's end.
+                let end =
+                    crate::rtl::flip(ui.max_rect(), egui::Rect::from_center_size(ui.max_rect().right_center() - vec2(44.0, 0.0), vec2(72.0, 18.0)));
+                let exit = egui::Button::new(egui::RichText::new(tl!("Exit")).font(medium(11.0)).color(t.text_dim)).frame(false);
+                if ui.put(end, exit).on_hover_text(format!("{} (Esc)", tl!("Exit"))).clicked() {
+                    let _ = app.run("view.focus", json!({"value": false}));
                 }
-            });
-            // Focus hides the button that turned it on: a way out for the mouse, over the strip's end.
-            let end = egui::Rect::from_center_size(ui.max_rect().right_center() - vec2(44.0, 0.0), vec2(72.0, 18.0));
-            let exit = egui::Button::new(egui::RichText::new(tl!("Exit")).font(medium(11.0)).color(t.text_dim)).frame(false);
-            if ui.put(end, exit).on_hover_text(format!("{} (Esc)", tl!("Exit"))).clicked() {
-                let _ = app.run("view.focus", json!({"value": false}));
-            }
-        });
+            }),
+        );
 }
 
 #[cfg(test)]

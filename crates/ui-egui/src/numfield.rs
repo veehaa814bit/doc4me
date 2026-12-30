@@ -314,7 +314,7 @@ fn spin_buttons(ui: &mut Ui, height: f32) -> f64 {
     let half = (height / 2.0).floor().max(6.0);
     let size = egui::vec2(16.0, half);
     let mut step = 0.0;
-    ui.vertical(|ui| {
+    crate::rtl::vertical(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (up, label) in [(true, tl!("Increase Font Size")), (false, tl!("Decrease Font Size"))] {
             let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());

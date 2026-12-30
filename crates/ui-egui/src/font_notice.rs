@@ -34,14 +34,17 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 140.0))
-        .show(ctx, |ui| {
-            ui.set_max_width(380.0);
-            ui.label(msg);
-            ui.add_space(6.0);
-            if ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
-                ok = true;
-            }
-        });
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                ui.set_max_width(380.0);
+                ui.label(msg);
+                ui.add_space(6.0);
+                if ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
+                    ok = true;
+                }
+            }),
+        );
     if ok || !open {
         app.font_notice = None;
     }

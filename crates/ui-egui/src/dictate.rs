@@ -216,28 +216,36 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         .resizable(false)
         .pivot(egui::Align2::RIGHT_TOP)
         .default_pos(right_top)
-        .show(ctx, |ui| {
-            ui.set_width(260.0);
-            ui.label(&what);
-            if let Some(f) = progress {
-                ui.add(egui::ProgressBar::new(f));
-            }
-            ui.horizontal(|ui| {
-                ui.label(tl!("Language"));
-                let shown = LANGUAGES.iter().find(|(c, _)| *c == language).map(|(_, n)| tl!(n).to_string()).unwrap_or_default();
-                egui::ComboBox::from_id_salt("dictation-language").selected_text(shown).show_ui(ui, |ui| {
-                    for (code, name) in LANGUAGES {
-                        ui.pick_value(&mut language, (*code).to_string(), tl!(name));
-                    }
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                ui.set_width(260.0);
+                ui.label(&what);
+                if let Some(f) = progress {
+                    ui.add(egui::ProgressBar::new(f));
+                }
+                ui.horizontal(|ui| {
+                    ui.label(tl!("Language"));
+                    let shown = LANGUAGES.iter().find(|(c, _)| *c == language).map(|(_, n)| tl!(n).to_string()).unwrap_or_default();
+                    egui::ComboBox::from_id_salt("dictation-language").selected_text(shown).show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for (code, name) in LANGUAGES {
+                                ui.pick_value(&mut language, (*code).to_string(), tl!(name));
+                            }
+                        }),
+                    );
                 });
-            });
-            if ui.add(crate::widgets::primary_button(ui, tl!("Stop"))).clicked() {
-                stop_now = true;
-            }
-            ui.label(
-                egui::RichText::new(tl!("Speech is recognised on this computer (whisper.cpp); nothing is sent online.")).small().color(t.text_dim),
-            );
-        });
+                if ui.add(crate::widgets::primary_button(ui, tl!("Stop"))).clicked() {
+                    stop_now = true;
+                }
+                ui.label(
+                    egui::RichText::new(tl!("Speech is recognised on this computer (whisper.cpp); nothing is sent online."))
+                        .small()
+                        .color(t.text_dim),
+                );
+            }),
+        );
     if stop_now || !open {
         stop(app);
     } else if language != active.language {

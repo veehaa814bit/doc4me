@@ -410,25 +410,31 @@ fn line_at(ui: &mut Ui, line: &mut Option<LineSpacing>) {
 
 fn indents_and_spacing(ui: &mut Ui, f: &mut Format) {
     heading(ui, "General");
-    egui::Grid::new("para_general").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("para_general").num_columns(4).show(ui, |ui| {
         ui.label(tl!("Alignment:"));
         let shown = f.align.and_then(|a| ALIGNS.iter().find(|(v, _)| *v == a)).map_or("", |(_, l)| *l);
-        egui::ComboBox::from_id_salt("para_align").selected_text(tl!(shown)).show_ui(ui, |ui| {
-            for (v, l) in ALIGNS {
-                if ui.pick_label(f.align == Some(v), tl!(l)).clicked() {
-                    f.align = Some(v);
+        egui::ComboBox::from_id_salt("para_align").selected_text(tl!(shown)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (v, l) in ALIGNS {
+                    if ui.pick_label(f.align == Some(v), tl!(l)).clicked() {
+                        f.align = Some(v);
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.label(tl!("Outline level:"));
         let level = |l: u8| if l == 0 { tl!("Body Text").to_string() } else { crate::i18n::fmt(tl!("Level {n}"), &[("n", &l.to_string())]) };
-        egui::ComboBox::from_id_salt("para_level").selected_text(f.level.map(level).unwrap_or_default()).show_ui(ui, |ui| {
-            for l in 0..=9 {
-                if ui.pick_label(f.level == Some(l), level(l)).clicked() {
-                    f.level = Some(l);
+        egui::ComboBox::from_id_salt("para_level").selected_text(f.level.map(level).unwrap_or_default()).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for l in 0..=9 {
+                    if ui.pick_label(f.level == Some(l), level(l)).clicked() {
+                        f.level = Some(l);
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
     });
     ui.horizontal(|ui| {
@@ -442,19 +448,22 @@ fn indents_and_spacing(ui: &mut Ui, f: &mut Format) {
     heading(ui, "Indentation");
     // Mirrored indents are the inside and outside ones (they swap on even pages).
     let mirror = f.flags.get(MIRROR).copied().flatten().unwrap_or(false);
-    egui::Grid::new("para_indent").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("para_indent").num_columns(4).show(ui, |ui| {
         ui.label(if mirror { tl!("Inside:") } else { tl!("Left:") });
         length(ui, &mut f.left, -1584.0);
         ui.label(tl!("Special:"));
         let kinds = [(Special::None, "(none)"), (Special::FirstLine, "First line"), (Special::Hanging, "Hanging")];
         let shown = f.special.and_then(|s| kinds.iter().find(|(k, _)| *k == s)).map_or("", |(_, l)| *l);
-        egui::ComboBox::from_id_salt("para_special").selected_text(tl!(shown)).show_ui(ui, |ui| {
-            for (kind, label) in kinds {
-                if ui.pick_label(f.special == Some(kind), tl!(label)).clicked() {
-                    f.special(kind);
+        egui::ComboBox::from_id_salt("para_special").selected_text(tl!(shown)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (kind, label) in kinds {
+                    if ui.pick_label(f.special == Some(kind), tl!(label)).clicked() {
+                        f.special(kind);
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
         ui.label(if mirror { tl!("Outside:") } else { tl!("Right:") });
         length(ui, &mut f.right, -1584.0);
@@ -471,19 +480,22 @@ fn indents_and_spacing(ui: &mut Ui, f: &mut Format) {
     flag(ui, f, MIRROR);
     flag(ui, f, 1);
     heading(ui, "Spacing");
-    egui::Grid::new("para_spacing").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("para_spacing").num_columns(4).show(ui, |ui| {
         ui.label(tl!("Before:"));
         space(ui, &mut f.before);
         ui.label(tl!("Line spacing:"));
         let shown = f.line.map(line_name).and_then(|n| LINES.iter().find(|(l, _)| *l == n)).map_or("", |(_, l)| *l);
-        egui::ComboBox::from_id_salt("para_line").selected_text(tl!(shown)).show_ui(ui, |ui| {
-            for (name, label) in LINES {
-                let on = f.line.map(line_name) == Some(name);
-                if ui.pick_label(on, tl!(label)).clicked() && !on {
-                    f.line = Some(line_as(f.line, name));
+        egui::ComboBox::from_id_salt("para_line").selected_text(tl!(shown)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (name, label) in LINES {
+                    let on = f.line.map(line_name) == Some(name);
+                    if ui.pick_label(on, tl!(label)).clicked() && !on {
+                        f.line = Some(line_as(f.line, name));
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
         ui.label(tl!("After:"));
         space(ui, &mut f.after);

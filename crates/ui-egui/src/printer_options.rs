@@ -180,13 +180,16 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui) {
                 let mut picked = None;
                 let choice =
                     egui::ComboBox::from_id_salt(("printer-property", &option.key)).width(ui.available_width().min(260.0)).selected_text(shown);
-                let choice = choice.show_ui(ui, |ui| {
-                    for (word, label) in &option.choices {
-                        if ui.pick_label(*word == value, label).clicked() {
-                            picked = Some(word.clone());
+                let choice = choice.show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (word, label) in &option.choices {
+                            if ui.pick_label(*word == value, label).clicked() {
+                                picked = Some(word.clone());
+                            }
                         }
-                    }
-                });
+                    }),
+                );
                 choice.response.labelled_by(name.id);
                 if let Some(word) = picked {
                     properties.choose(option, &word);

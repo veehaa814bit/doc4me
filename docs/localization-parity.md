@@ -1,6 +1,6 @@
 # Localization parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-30 · **Change:** Interface text is shaped and ordered; the 14 Indic languages no longer warn. Before: One new message, translated into Thai, Russian, Hungarian and Turkish. Before: 355 more texts translated into Russian, Hungarian and Turkish each. Before: The reasons commands and files give are translated (450 new keys in Thai, Russian, Hungarian and Turkish; English elsewhere). Before: Titles, comments and lists in Chinese, Japanese and other scripts the interface fonts lack borrow an installed font, and language packs can be searched and are sorted for the language of the interface. Before: Compare and Combine work word by word in Thai, Lao and Khmer; new documents in a Brazilian Portuguese, Czech, Turkish or Italian interface start in that language. Before: Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet. Before: About 90 refusals of the engine and about 190 labels of menus and panes translated into Thai, Russian, Hungarian and Turkish, and a test that finds labels missing from the catalogs. Before: 9,060 interface entries that were still English translated in 55 languages; Thai has only names left in English. · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-30 · **Change:** The window is mirrored in the five right-to-left languages, which no longer warn. Before: Interface text is shaped and ordered; the 14 Indic languages no longer warn. Before: One new message, translated into Thai, Russian, Hungarian and Turkish. Before: 355 more texts translated into Russian, Hungarian and Turkish each. Before: The reasons commands and files give are translated (450 new keys in Thai, Russian, Hungarian and Turkish; English elsewhere). Before: Titles, comments and lists in Chinese, Japanese and other scripts the interface fonts lack borrow an installed font, and language packs can be searched and are sorted for the language of the interface. Before: Compare and Combine work word by word in Thai, Lao and Khmer; new documents in a Brazilian Portuguese, Czech, Turkish or Italian interface start in that language. Before: Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet. Before: About 90 refusals of the engine and about 190 labels of menus and panes translated into Thai, Russian, Hungarian and Turkish, and a test that finds labels missing from the catalogs. Before: 9,060 interface entries that were still English translated in 55 languages; Thai has only names left in English. · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Every culture row of the readiness catalog now has a registered interface catalog: 22 catalogs
 were added in November 2026 as AI-generated drafts (among them Hindi, Arabic, Korean, Persian, Urdu,
@@ -16,10 +16,8 @@ separate from the readiness check: Windows run 43804632296 on source `093eaba` (
 `15584f5`) records 95/95 culture rows passing the catalog key-row coverage rule. The check does not
 distinguish translated values from English-identical values and does not assess meaning or
 native-speaker quality. Bundled OFL Noto fallbacks cover every registered script (including a Hangul
-subset). Interface text is shaped and ordered by egui 0.37, Indic and right-to-left scripts included. The five
-right-to-left languages (ar, fa, he, ps, ur) are still listed in `IMPERFECT_RENDERING`: the window is
-not laid out from the right yet, so choosing one shows a warning with OK/Cancel and Automatic never
-picks one. That still prevents claiming interface readiness for them.
+subset). Interface text is shaped and ordered by egui 0.37, Indic and right-to-left scripts included. For the five
+right-to-left languages (ar, fa, he, ps, ur; `RIGHT_TO_LEFT`) the window is laid out from the right.
 
 ## What Word ships (measured by listing the bundle)
 
@@ -67,7 +65,7 @@ estimates, excluding the shared items below.
 | Simplified Chinese (Mandarin) | zh-hans | 3,034 keys; 77 values exactly equal English source | most; newer panes English | CJK ✅, IME ✅; Windows UI font fixed (#248); interface font chain covers every catalog character, installed CJK font after the embedded ones when it doesn't, PingFang found on macOS 12 (#486); font list by Chinese names (宋体, 微软雅黑, #505); no vertical text | no | partial | 3–5 |
 | Spanish | es | 3,034 keys; 104 values exactly equal English source | most | Latin ✅ | no | partial | 1–2 |
 | Hindi | hi | 3,034 keys; 46 values exactly equal English source (AI draft) | most | Devanagari shaping in documents via HarfRust, untested; interface text shaped (screenshot checked); no hyphenation | no | partial | 3–5 |
-| Arabic | ar | 3,034 keys; 35 values exactly equal English source (AI draft) | most | documents: shaping, joining, lam-alef, bidi ✅ (#207); no kashida; interface text shaped and ordered, but **no mirrored UI** (warns before use) | no | partial | 5–7 |
+| Arabic | ar | 3,034 keys; 35 values exactly equal English source (AI draft) | most | documents: shaping, joining, lam-alef, bidi ✅ (#207); no kashida; interface text shaped and ordered, window mirrored | no | partial | 5–7 |
 | French | fr | 3,034 keys; 160 values exactly equal English source | most; newer dialogs partly English | Latin ✅ | no | partial | 1–2 |
 | Portuguese | pt-br / pt-pt | 3,034 keys each; 114 / 111 values exactly equal English source | most | Latin ✅ | no | partial | 2–4 (terminology and review) |
 | Indonesian | id | 3,034 keys; 151 values exactly equal English source | ❌ | Latin ✅ | no | partial | 3–4 (terminology and review) |
@@ -151,6 +149,7 @@ allows). Italian spelling is available through its Language Pack.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-30 | minor | Mirrored window for the five right-to-left languages; the warning is gone and Automatic can pick them; one message removed |
 | 2026-12-30 | minor | egui 0.37 shapes and orders interface text; Indic languages no longer warn and Automatic can pick them; the five right-to-left languages warn until the window is mirrored; 2 new keys |
 | 2026-12-29 | trivial | 1 new key: why Move Text refuses whole cells |
 | 2026-12-29 | minor | 355 texts that were still in English translated into Russian, Hungarian and Turkish each, as AI drafts; 8 new keys for Printer Properties |
