@@ -7,6 +7,9 @@ Doc4Me names releases by the commit they were built from: a release's section is
 version headings (`## [1.1.4] - ...`). The notes contain only the section for this release;
 previous releases are not repeated.
 
+A release published by version number (`--version`) also takes the section headed with that version,
+`## [1.2.6-rc.4] - 2026-12-30`, when none names its commit.
+
 A Release made by the Release workflow (`.github/workflows/release.yml`) from a commit whose
 CHANGELOG has no section for it yet uses `--unreleased-as "<title>"`: non-empty `[Unreleased]`
 entries stand as that release's section, headed `## [<title>] - <date>`. By default an empty
@@ -118,6 +121,8 @@ def main() -> None:
     found = sections(text)
     synthetic = None  # the --unreleased-as title, whose entries sit under [Unreleased] in the file
     start = next((i for i, (heading, _) in enumerate(found) if matches(heading, release)), None)
+    if start is None and args.version:
+        start = next((i for i, (heading, _) in enumerate(found) if heading.removeprefix("v") == args.version), None)
     if start is not None:
         found = [found[start]]
         if args.allow_missing and not has_content(found[0][1]):
