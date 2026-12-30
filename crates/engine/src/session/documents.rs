@@ -302,7 +302,7 @@ impl Session {
             // `review_target` and `clipboard_doc` name the document they belong to.
             shared: last_highlight, clipboard, clipboard_doc, clipboard_text, clipboard_token, clip_history,
                 review_target, registry, author, initials, painter, copied_format, status, math_left, in_step,
-                only_read, protect_exceptions, last_command, recording, macros, building_blocks, autosave, ui_requests,
+                only_read, protect_exceptions, last_command, recording, macros, building_blocks, autosave, ui_requests, has_windows,
                 read_aloud, prefs, normal_store, template_read, pending_template, run_depth, system_region, keymap, ribbon, editing_lang, math_latex, math_normal_text,
                 others, order, untitled_count, stand_in,
         }

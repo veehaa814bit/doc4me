@@ -74,6 +74,15 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("- Change from this commit.", output)
         self.assertNotIn("Older release", output)
 
+    def test_version_section_is_used_when_unreleased_is_empty(self) -> None:
+        result, notes = self.run_generator(
+            "## [Unreleased]\n\n## [1.2.4] - 2026-12-11\n\n- This version.\n\n## [1.2.3] - 2026-12-01\n\n- Older.\n",
+            allow_missing=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("- This version.", notes)
+        self.assertNotIn("Older", notes)
+
     def test_empty_unreleased_section_blocks_release_notes(self) -> None:
         result, output = self.run_generator("## [Unreleased]\n\n## [1.2.3] - 2026-12-11\n\n- Older release.\n")
 

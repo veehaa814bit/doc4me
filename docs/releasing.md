@@ -1,6 +1,6 @@
 # Building and releasing Doc4Me
 
-> **Last reviewed** 2026-12-21 · **Last updated** 2026-12-21 · Single-platform releases replace an existing tag and Release; descriptions must be verified against the selected source code.
+> **Last reviewed** 2026-12-21 · **Last updated** 2026-12-30 · Single-platform releases replace an existing tag and Release; descriptions must be verified against the selected source code.
 
 ## Build a chosen commit
 
@@ -197,6 +197,7 @@ Before running it:
    same review and source commit. The Release workflow checks that the README section exists and
    contains at least one bullet before publishing; keep existing version sections and historical
    release notes unchanged. The workflow uses the release notes entries for this release only.
+   A section headed with the version being released (`## [1.2.6-rc.4] - 2026-12-30`) is used first.
 
 For a manual release, follow the same source-code review and description checks. Run the platform
 workflows with the same **ref**, **version**, **file-name** and **about**, then publish their
@@ -274,6 +275,7 @@ remain the owner's chosen upstream URLs.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-30 | minor | Release descriptions also come from a section headed with the released version. |
 | 2026-12-21 | minor | Added the Windows x64-only Release workflow and its unsigned packages and replacement behavior. |
 | 2026-12-21 | minor | Documented Linux-only Release tag and Release replacement, asset deletion, and non-atomic failure recovery. |
 | 2026-12-11 | minor | Require release descriptions and README highlights to be verified against the exact source code being released. |

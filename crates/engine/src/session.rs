@@ -597,6 +597,9 @@ pub struct Session {
     pub merge: crate::cmd::mailings::MergeState,
     /// Requests from commands to the UI (open a dialog, scroll…), drained by the front end.
     pub ui_requests: Vec<Value>,
+    /// The front end has windows to arrange (the app). Headless, the commands that need them are
+    /// refused rather than doing nothing.
+    pub has_windows: bool,
     /// Read Aloud player (Review › Speech).
     pub read_aloud: crate::speech::ReadAloud,
     /// Preferences the front end saves between runs.
@@ -1203,6 +1206,7 @@ impl Session {
             bib_style,
             merge: Default::default(),
             ui_requests: Vec::new(),
+            has_windows: false,
             math: None,
             math_latex: false,
             math_normal_text: false,
@@ -2101,6 +2105,7 @@ impl Session {
             bib_style: _,
             merge: _,
             ui_requests: _,
+            has_windows: _,
             document_id: _,
             read_aloud: _,
             prefs: _,

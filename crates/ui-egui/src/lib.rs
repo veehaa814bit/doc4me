@@ -913,6 +913,7 @@ impl WordApp {
         #[cfg(test)]
         let session = {
             let mut session = session;
+            session.has_windows = true;
             session.read_aloud.backend = doc4me_engine::speech::Backend::Hold;
             session
         };

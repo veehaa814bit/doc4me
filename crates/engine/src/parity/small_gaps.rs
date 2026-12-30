@@ -546,3 +546,47 @@ fn a_drawing_newly_floated_is_on_top() {
     s.run("insert.shape", &json!({"kind": "straightConnector"})).unwrap();
     assert_eq!(z(&s), 251_658_242, "a connector floats from the start");
 }
+
+/// A date, time or document property inserted in a header or a text box has its value at once, so
+/// a saved file and `document.text` hold it, as in the body.
+#[test]
+fn a_field_inserted_outside_the_body_gets_its_value() {
+    for place in ["insert.editHeader", "insert.textBox"] {
+        let mut s = Session::new(doc4me_doc::Document::from_text("Text"));
+        s.doc.core.title = "Plan".into();
+        s.run(place, &json!({})).unwrap();
+        for id in ["insert.dateField", "insert.timeField"] {
+            s.run(id, &json!({})).unwrap();
+        }
+        s.run("insert.field", &json!({"instr": "TITLE"})).unwrap();
+        let story = s.sel.focus.story;
+        assert_ne!(story, StoryRef::Body, "{place}");
+        let p = s.doc.para(story, &doc4me_doc::Path::top(0)).unwrap();
+        let shown: Vec<&str> = p.objects.iter().map(|o| o.plain_text()).collect();
+        assert_eq!(shown.len(), 3, "{place}");
+        assert!(shown.iter().all(|t| !t.is_empty()) && shown[2] == "Plan", "{place}: {shown:?}");
+    }
+}
+
+/// Without an app window there is nothing to arrange: the commands say so instead of succeeding.
+#[test]
+fn window_commands_are_refused_without_windows() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("Text"));
+    let ids = [
+        "view.arrangeAll",
+        "view.sideBySide",
+        "view.syncScroll",
+        "view.nextWindow",
+        "view.previousWindow",
+        "view.maximizeWindow",
+        "view.restoreWindow",
+    ];
+    for id in ids {
+        assert!(s.run(id, &json!({})).unwrap_err().to_string().contains("only the app has windows"), "{id}");
+    }
+    assert!(s.ui_requests.is_empty());
+    s.has_windows = true;
+    for id in ids {
+        s.run(id, &json!({})).unwrap();
+    }
+}
