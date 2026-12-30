@@ -9,16 +9,16 @@ use crate::theme::{Tokens, semibold};
 
 /// egui ids the ribbon publishes its keytip state under (accessors, since `Id::new` isn't const).
 pub fn phase_id() -> egui::Id {
-    egui::Id::new("wc_keytips_phase")
+    egui::Id::unique("wc_keytips_phase")
 }
 pub fn tab_id() -> egui::Id {
-    egui::Id::new("wc_keytips_tab")
+    egui::Id::unique("wc_keytips_tab")
 }
 pub fn letters_id() -> egui::Id {
-    egui::Id::new("wc_keytips_letters")
+    egui::Id::unique("wc_keytips_letters")
 }
 pub fn rects_id() -> egui::Id {
-    egui::Id::new("wc_keytips_rects")
+    egui::Id::unique("wc_keytips_rects")
 }
 
 /// A bare Alt press (either Alt key) arms or cancels keytips.
@@ -989,7 +989,7 @@ struct Press {
 }
 
 fn press_id() -> egui::Id {
-    egui::Id::new("wc_keytips_press")
+    egui::Id::unique("wc_keytips_press")
 }
 
 fn press(app: &mut WordApp, ctx: &egui::Context, tab: String, at: usize, list: bool) {
@@ -1501,14 +1501,14 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, ui: &mut Ui) {
     if app.ui.keytips == Phase::Tabs && old_menu_keys(&app.ui.keytip_prefix).next().is_some() {
         let keys: Vec<String> = app.ui.keytip_prefix.chars().map(String::from).collect();
         let text = crate::i18n::fmt(tl!("Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel."), &[("keys", &keys.join(", "))]);
-        egui::Area::new(egui::Id::new("wc_old_menu_keys")).order(egui::Order::Foreground).fixed_pos(egui::pos2(16.0, 96.0)).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("wc_old_menu_keys")).order(egui::Order::Foreground).fixed_pos(egui::pos2(16.0, 96.0)).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(text));
         });
     }
     // A list's items with their letters, under its control.
     if let Phase::Menu(menu) = app.ui.keytips {
         let at = app.keytip_menu_at.unwrap_or(egui::pos2(16.0, 96.0));
-        egui::Area::new(egui::Id::new("wc_keytip_menu")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("wc_keytip_menu")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 for (letter, label, _) in menu_items(menu) {
                     ui.horizontal(|ui| {

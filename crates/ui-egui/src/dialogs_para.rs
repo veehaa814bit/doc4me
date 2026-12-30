@@ -122,7 +122,7 @@ pub fn tabs(app: &mut WordApp, ui: &mut Ui, f: &mut TabsForm) -> bool {
     let u = unit();
     let k = u.pt_per_unit();
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Tab stop position:"));
             ui.add(
                 egui::DragValue::new(&mut f.pos)
@@ -134,7 +134,8 @@ pub fn tabs(app: &mut WordApp, ui: &mut Ui, f: &mut TabsForm) -> bool {
             );
             let mut pick = None;
             egui::Frame::new().stroke(Stroke::new(1.0, Tokens::get(ui.ctx()).input_border)).inner_margin(4.0).show(ui, |ui| {
-                ui.set_min_size(vec2(150.0, 96.0));
+                ui.set_min_height(96.0);
+                ui.set_width(150.0);
                 egui::ScrollArea::vertical().max_height(96.0).show(ui, |ui| {
                     for (i, t) in f.stops.iter().enumerate() {
                         if ui.pick_label(f.selected == Some(i), crate::options::length_in(u, t.pos)).clicked() {
@@ -153,7 +154,7 @@ pub fn tabs(app: &mut WordApp, ui: &mut Ui, f: &mut TabsForm) -> bool {
             }
         });
         ui.add_space(12.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Default tab stops:"));
             ui.add(
                 egui::DragValue::new(&mut f.default_tab)
@@ -531,8 +532,8 @@ impl From<bool> for Target {
 /// Setting, style, colour and width on the left; the preview with its side toggles on the right.
 fn lines(ui: &mut Ui, id: &str, l: &mut LineForm, theme: &[Rgb], fill: Option<Rgb>, target: Target) {
     let between = target == Target::Paragraph;
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Setting:")).font(semibold(12.5)));
             for (s, label) in
                 [(Setting::None, "None"), (Setting::Box, "Box"), (Setting::Shadow, "Shadow"), (Setting::ThreeD, "3-D"), (Setting::Custom, "Custom")]
@@ -543,23 +544,26 @@ fn lines(ui: &mut Ui, id: &str, l: &mut LineForm, theme: &[Rgb], fill: Option<Rg
             }
         });
         ui.add_space(8.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Style:"));
-            crate::line_looks::borders(ui, egui::Id::new((id, "style")), 120.0, &mut l.style, &STYLES);
+            crate::line_looks::borders(ui, egui::Id::unique((id, "style")), 120.0, &mut l.style, &STYLES);
             ui.label(tl!("Color:"));
             color_menu(ui, tl!("Color:"), theme, &mut l.color);
             ui.label(tl!("Width:"));
             egui::ComboBox::from_id_salt((id, "width"))
                 .selected_text(crate::i18n::fmt(tl!("{n} pt"), &[("n", &l.width.to_string())]))
                 .width(120.0)
-                .show_ui(ui, |ui| {
-                    for w in WIDTHS {
-                        ui.pick_value(&mut l.width, w, crate::i18n::fmt(tl!("{n} pt"), &[("n", &w.to_string())]));
-                    }
-                });
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for w in WIDTHS {
+                            ui.pick_value(&mut l.width, w, crate::i18n::fmt(tl!("{n} pt"), &[("n", &w.to_string())]));
+                        }
+                    }),
+                );
         });
         ui.add_space(8.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Preview")).font(semibold(12.5)));
             if let Some(side) = preview(ui, l, fill, target) {
                 l.toggle(side);

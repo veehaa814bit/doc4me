@@ -87,7 +87,7 @@ fn grid(ui: &mut Ui, app: &mut WordApp, items: &[Item]) {
 fn tile(ui: &mut Ui, item: &Item) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(TILE, Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &item.name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &item.name));
     if resp.hovered() || resp.has_focus() {
         ui.painter().rect_filled(rect, 3.0, t.hover);
     }

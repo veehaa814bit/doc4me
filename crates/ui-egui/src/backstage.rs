@@ -36,96 +36,120 @@ pub(crate) const KEYTIPS: [(&str, &str); 10] = [
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mac = app.integrated_titlebar;
-    egui::Panel::left("backstage_nav")
+    crate::rtl::start_panel("backstage_nav")
         .exact_size(200.0)
         // Fixed width, as in Word: without this egui shows a resize handle that does nothing (#502).
         .resizable(false)
         .frame(egui::Frame::NONE.fill(APP_COLOR).inner_margin(egui::Margin { left: 0, right: 0, top: if mac { 0 } else { 12 }, bottom: 12 }))
-        .show(ui, |ui| {
-            let back = if mac {
-                // macOS (#222): the Backstage covers the title bar, so its top band is the title
-                // bar: the back button sits beside the traffic lights, centred with them and as far
-                // from them as the title bar's own controls, and the rest of the band drags the window.
-                let (band, drag) = ui.allocate_exact_size(vec2(200.0, crate::chrome::MAC_TITLE_BAR), Sense::click_and_drag());
-                if drag.drag_started() {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                let back = if mac {
+                    // macOS (#222): the Backstage covers the title bar, so its top band is the title
+                    // bar: the back button sits beside the traffic lights, centred with them and as far
+                    // from them as the title bar's own controls, and the rest of the band drags the window.
+                    let (band, drag) = ui.allocate_exact_size(vec2(200.0, crate::chrome::MAC_TITLE_BAR), Sense::click_and_drag());
+                    if drag.drag_started() {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
+                    // The chevron's stroke starts at the content edge.
+                    // Mirrored, the list is at the other side of the window from the lights.
+                    let c = if crate::rtl::on() {
+                        pos2(band.max.x - 26.0, band.center().y)
+                    } else {
+                        pos2(band.min.x + crate::chrome::MAC_CONTENT_LEFT + 3.0, band.center().y)
+                    };
+                    let resp =
+                        ui.interact(Rect::from_center_size(c, vec2(22.0, band.height())), ui.scope_id().with("backstage_back"), Sense::click());
+                    icons::paint(
+                        ui.painter(),
+                        Rect::from_center_size(c, vec2(18.0, 18.0)),
+                        if crate::rtl::on() { "chevronRight" } else { "chevronLeft" },
+                        egui::Color32::WHITE,
+                        egui::Color32::WHITE,
+                    );
+                    resp
+                } else {
+                    let (r, resp) = ui.allocate_exact_size(vec2(200.0, 40.0), Sense::click());
+                    icons::paint(
+                        ui.painter(),
+                        crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(18.0, 18.0))),
+                        if crate::rtl::on() { "chevronRight" } else { "chevronLeft" },
+                        egui::Color32::WHITE,
+                        egui::Color32::WHITE,
+                    );
+                    resp
+                };
+                crate::widgets::name_button(&back, tl!("Back"));
+                // Escape in the built-in file browser closes only the browser.
+                if back.clicked() || (!app.file_dialog_open() && !app.modal_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+                    app.ui.backstage = false;
+                    app.canvas.want_focus = true;
                 }
-                // The chevron's stroke starts at the content edge.
-                let c = pos2(band.min.x + crate::chrome::MAC_CONTENT_LEFT + 3.0, band.center().y);
-                let resp = ui.interact(Rect::from_center_size(c, vec2(22.0, band.height())), ui.id().with("backstage_back"), Sense::click());
-                icons::paint(ui.painter(), Rect::from_center_size(c, vec2(18.0, 18.0)), "chevronLeft", egui::Color32::WHITE, egui::Color32::WHITE);
-                resp
-            } else {
-                let (r, resp) = ui.allocate_exact_size(vec2(200.0, 40.0), Sense::click());
-                icons::paint(
-                    ui.painter(),
-                    Rect::from_center_size(pos2(r.min.x + 26.0, r.center().y), vec2(18.0, 18.0)),
-                    "chevronLeft",
-                    egui::Color32::WHITE,
-                    egui::Color32::WHITE,
-                );
-                resp
-            };
-            crate::widgets::name_button(&back, tl!("Back"));
-            // Escape in the built-in file browser closes only the browser.
-            if back.clicked() || (!app.file_dialog_open() && !app.modal_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
-                app.ui.backstage = false;
-                app.canvas.want_focus = true;
-            }
-            ui.add_space(if mac { 12.0 } else { 6.0 });
-            for (id, label) in PAGES {
-                let (r, resp) = ui.allocate_exact_size(vec2(200.0, 38.0), Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), tl!(label)));
-                let active = app.ui.backstage_page == id;
-                if active {
-                    ui.painter().rect_filled(r, 0.0, egui::Color32::from_white_alpha(46));
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r, 0.0, egui::Color32::from_white_alpha(26));
+                ui.add_space(if mac { 12.0 } else { 6.0 });
+                for (id, label) in PAGES {
+                    let (r, resp) = ui.allocate_exact_size(vec2(200.0, 38.0), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tl!(label)));
+                    let active = app.ui.backstage_page == id;
+                    if active {
+                        ui.painter().rect_filled(r, 0.0, egui::Color32::from_white_alpha(46));
+                    } else if resp.hovered() {
+                        ui.painter().rect_filled(r, 0.0, egui::Color32::from_white_alpha(26));
+                    }
+                    ui.painter().text(
+                        crate::rtl::flip_pos(r, pos2(r.min.x + 22.0, r.center().y)),
+                        crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                        tl!(label),
+                        if active { semibold(14.0) } else { medium(14.0) },
+                        egui::Color32::WHITE,
+                    );
+                    if app.ui.keytips == crate::keytips::Phase::Backstage
+                        && let Some((_, letter)) = KEYTIPS.iter().find(|(page, _)| *page == id)
+                    {
+                        // Over the end of the page's name.
+                        let at = crate::rtl::flip(r, Rect::from_center_size(pos2(r.max.x - 28.0, r.center().y), vec2(20.0, 17.0)));
+                        app.keytip_rects.push((at, (*letter).into()));
+                    }
+                    if resp.clicked() {
+                        go(app, id);
+                    }
                 }
-                ui.painter().text(
-                    pos2(r.min.x + 22.0, r.center().y),
-                    Align2::LEFT_CENTER,
-                    tl!(label),
-                    if active { semibold(14.0) } else { medium(14.0) },
-                    egui::Color32::WHITE,
-                );
-                if app.ui.keytips == crate::keytips::Phase::Backstage
-                    && let Some((_, letter)) = KEYTIPS.iter().find(|(page, _)| *page == id)
-                {
-                    // Over the end of the page's name.
-                    let at = Rect::from_center_size(pos2(r.max.x - 28.0, r.center().y), vec2(20.0, 17.0));
-                    app.keytip_rects.push((at, (*letter).into()));
-                }
-                if resp.clicked() {
-                    go(app, id);
-                }
-            }
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                let label = "About";
-                let (r, resp) = ui.allocate_exact_size(vec2(200.0, 32.0), Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), tl!(label)));
-                if resp.hovered() {
-                    ui.painter().rect_filled(r, 0.0, egui::Color32::from_white_alpha(26));
-                }
-                ui.painter().text(pos2(r.min.x + 22.0, r.center().y), Align2::LEFT_CENTER, tl!(label), regular(13.0), egui::Color32::WHITE);
-                if resp.clicked() {
-                    app.dialog = crate::dialogs::Dialog::open("about", app);
-                }
+                ui.with_layout(egui::Layout::bottom_up(if crate::rtl::on() { egui::Align::Max } else { egui::Align::Min }), |ui| {
+                    let label = "About";
+                    let (r, resp) = ui.allocate_exact_size(vec2(200.0, 32.0), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tl!(label)));
+                    if resp.hovered() {
+                        ui.painter().rect_filled(r, 0.0, egui::Color32::from_white_alpha(26));
+                    }
+                    ui.painter().text(
+                        crate::rtl::flip_pos(r, pos2(r.min.x + 22.0, r.center().y)),
+                        crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                        tl!(label),
+                        regular(13.0),
+                        egui::Color32::WHITE,
+                    );
+                    if resp.clicked() {
+                        app.dialog = crate::dialogs::Dialog::open("about", app);
+                    }
+                });
+            }),
+        );
+    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin::symmetric(40, 30))).show(
+        ui,
+        crate::rtl::inside(|ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| match app.ui.backstage_page.as_str() {
+                "home" => home_page(app, ui),
+                "new" => new_page(app, ui),
+                "open" => open_page(app, ui),
+                "saveAs" => save_as_page(app, ui),
+                "info" => info_page(app, ui),
+                "recover" => recovery_page(app, ui),
+                "print" | "export" => export_page(app, ui),
+                "options" => crate::options::page(app, ui),
+                _ => home_page(app, ui),
             });
-        });
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin::symmetric(40, 30))).show(ui, |ui| {
-        egui::ScrollArea::vertical().show(ui, |ui| match app.ui.backstage_page.as_str() {
-            "home" => home_page(app, ui),
-            "new" => new_page(app, ui),
-            "open" => open_page(app, ui),
-            "saveAs" => save_as_page(app, ui),
-            "info" => info_page(app, ui),
-            "recover" => recovery_page(app, ui),
-            "print" | "export" => export_page(app, ui),
-            "options" => crate::options::page(app, ui),
-            _ => home_page(app, ui),
-        });
-    });
+        }),
+    );
 }
 
 /// What the File page's list does with `id`: turns to the page, or saves or closes the document.
@@ -163,7 +187,7 @@ fn heading(ui: &mut Ui, s: &str) {
 fn template_page(ui: &mut Ui, label: &str) -> (Rect, egui::Response) {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(150.0, 194.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let on = resp.hovered() || resp.has_focus();
     let frame = Stroke::new(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border_strong });
     ui.painter().rect(r, 2.0, egui::Color32::WHITE, frame, egui::StrokeKind::Inside);
@@ -176,7 +200,7 @@ pub(crate) fn template_picture(ctx: &egui::Context, app: &WordApp, template: &st
     let ppp = ctx.pixels_per_point();
     let region = app.session.region();
     let revision = format!("{ppp}:{region:?}:{}", if template == "blank" { defaults_stamp(ctx, app) } else { 0 });
-    let slot = egui::Id::new(("template_picture", template));
+    let slot = egui::Id::unique(("template_picture", template));
     if let Some((of, picture)) = ctx.data(|d| d.get_temp::<(String, egui::TextureHandle)>(slot))
         && of == revision
     {
@@ -202,7 +226,7 @@ pub(crate) fn template_picture(ctx: &egui::Context, app: &WordApp, template: &st
 fn defaults_stamp(ctx: &egui::Context, app: &WordApp) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let Some(store) = &app.session.normal_store else { return 0 };
-    let slot = egui::Id::new("normal_template_stamp");
+    let slot = egui::Id::unique("normal_template_stamp");
     let now = ctx.input(|i| i.time);
     ctx.request_repaint_after(std::time::Duration::from_secs(1));
     if let Some((at, stamp)) = ctx.data(|d| d.get_temp::<(f64, u64)>(slot))
@@ -220,7 +244,7 @@ fn defaults_stamp(ctx: &egui::Context, app: &WordApp) -> u64 {
 }
 
 fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
-    ui.vertical(|ui| {
+    crate::rtl::vertical(ui, |ui| {
         // The label sits right under the thumbnail whatever row gap the gallery uses.
         ui.spacing_mut().item_spacing.y = 0.0;
         let (r, resp) = template_page(ui, tl!(label));
@@ -287,7 +311,9 @@ fn home_page(app: &mut WordApp, ui: &mut Ui) {
         }
     });
     ui.add_space(8.0);
-    let more = ui.add(egui::Label::new(egui::RichText::new(tl!("More templates →")).font(medium(13.5)).color(t.accent)).sense(Sense::click()));
+    let more = ui.add(
+        egui::Label::new(egui::RichText::new(crate::rtl::arrows(tl!("More templates →"))).font(medium(13.5)).color(t.accent)).sense(Sense::click()),
+    );
     if more.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         app.ui.backstage_page = "new".into();
     }
@@ -300,7 +326,7 @@ fn new_page(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     heading(ui, "New");
     page_refusal(app, ui);
-    let id = egui::Id::new("backstage_template_search");
+    let id = egui::Id::unique("backstage_template_search");
     let mut query = ui.ctx().data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let search = ui.add(crate::widgets::text_line(&mut query).hint_text(tl!("Search for templates")).desired_width(360.0));
     if search.changed() {
@@ -326,7 +352,7 @@ const PERSONAL_TEMPLATES: &str = "backstage_personal_templates";
 
 /// Read the folder of the person's templates again the next time File › New shows them.
 pub(crate) fn forget_personal_templates(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<(String, Result<doc4me_engine::cmd::user_templates::Listing, String>)>(egui::Id::new(PERSONAL_TEMPLATES)));
+    ctx.data_mut(|d| d.remove::<(String, Result<doc4me_engine::cmd::user_templates::Listing, String>)>(egui::Id::unique(PERSONAL_TEMPLATES)));
 }
 
 fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
@@ -336,7 +362,7 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
     if just_shown(ui.ctx(), "backstage_new_page") {
         forget_personal_templates(ui.ctx());
     }
-    let cache_id = egui::Id::new(PERSONAL_TEMPLATES);
+    let cache_id = egui::Id::unique(PERSONAL_TEMPLATES);
     let cached = ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id));
     let mut result = match cached {
         Some((cached_dir, listing)) if cached_dir == dir => listing,
@@ -409,7 +435,7 @@ fn personal_listing(dir: &str) -> Result<doc4me_engine::cmd::user_templates::Lis
 fn personal_tile(app: &mut WordApp, ui: &mut Ui, template: &doc4me_engine::cmd::user_templates::PersonalTemplate) {
     let t = Tokens::get(ui.ctx());
     let caption = if template.category.is_empty() { template.label.clone() } else { format!("{} · {}", template.category, template.label) };
-    ui.vertical(|ui| {
+    crate::rtl::vertical(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (r, resp) = template_page(ui, &caption);
         icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(48.0, 48.0)), "file", t.icon, t.accent);
@@ -433,7 +459,7 @@ fn personal_tile(app: &mut WordApp, ui: &mut Ui, template: &doc4me_engine::cmd::
 /// Whether the page of File called `id` wasn't drawn in the frame before: it has just been opened.
 /// Called once in every frame that draws the page.
 pub(crate) fn just_shown(ctx: &egui::Context, id: &'static str) -> bool {
-    let (now, id) = (ctx.cumulative_frame_nr(), egui::Id::new(id));
+    let (now, id) = (ctx.cumulative_frame_nr(), egui::Id::unique(id));
     ctx.data_mut(|d| {
         let last = d.get_temp::<u64>(id);
         d.insert_temp(id, now);
@@ -448,10 +474,10 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
     }
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width().min(700.0);
-    ui.allocate_ui_with_layout(vec2(width, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+    ui.allocate_ui_with_layout(vec2(width, 24.0), crate::rtl::along(ui, egui::Align::Center), |ui| {
         ui.label(egui::RichText::new(tl!("Recent")).font(semibold(16.0)));
         if !app.ui.recent.is_empty() && app.ui.recent_shown() > 0 {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
                 if ui.button(tl!("Clear all")).on_hover_text(tl!("Take every document off this list. The files stay where they are.")).clicked() {
                     let _ = app.run("ui.recentClear", json!({}));
                 }
@@ -482,31 +508,40 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
             (false, Some(when)) => format!("{name}, {}", crate::i18n::fmt(tl!("Modified {date}"), &[("date", when)])),
             (false, None) => name.clone(),
         };
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
-        let x_rect = Rect::from_center_size(pos2(r.max.x - 20.0, r.center().y), vec2(26.0, 26.0));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
+        let x_rect = crate::rtl::flip(r, Rect::from_center_size(pos2(r.max.x - 20.0, r.center().y), vec2(26.0, 26.0)));
         let hovered = ui.rect_contains_pointer(r);
         let x_resp = hovered.then(|| {
             let x = ui.interact(x_rect, resp.id.with("remove"), Sense::click());
-            x.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Remove from list")));
+            x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Remove from list")));
             x.on_hover_text(tl!("Remove from list"))
         });
         if resp.hovered() {
             ui.painter().rect_filled(r, 4.0, t.hover);
         }
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(22.0, 22.0)), "printLayout", t.icon, t.accent);
-        let mut room = r.max.x - 40.0;
+        icons::paint(
+            ui.painter(),
+            crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(22.0, 22.0))),
+            "printLayout",
+            t.icon,
+            t.accent,
+        );
+        // How far from the row's reading start its first line may go.
+        let mut room = r.width() - 40.0;
         if let Some(note) = note {
-            room = ui.painter().text(pos2(room, r.min.y + 13.0), Align2::RIGHT_CENTER, note, regular(11.0), t.text_dim).min.x - 12.0;
+            let at = crate::rtl::flip_pos(r, pos2(r.min.x + room, r.min.y + 13.0));
+            room -= ui.painter().text(at, crate::rtl::anchor(Align2::RIGHT_CENTER), note, regular(11.0), t.text_dim).width() + 12.0;
         }
         // One line each, cut at the end where the row is too narrow for it.
         let line = |text: &str, font: egui::FontId, ink: egui::Color32, y: f32, end: f32| {
             let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, ink);
-            job.wrap = egui::text::TextWrapping::truncate_at_width((end - r.min.x - 40.0).max(0.0));
+            job.wrap = egui::text::TextWrapping::truncate_at_width((end - 40.0).max(0.0));
             let galley = ui.painter().layout_job(job);
-            ui.painter().galley(pos2(r.min.x + 40.0, r.min.y + y - galley.size().y / 2.0), galley, ink);
+            let at = Rect::from_min_size(pos2(r.min.x + 40.0, r.min.y + y - galley.size().y / 2.0), galley.size());
+            ui.painter().galley(crate::rtl::flip(r, at).min, galley, ink);
         };
         line(&name, medium(13.0), if missing { t.text_dim } else { t.text }, 13.0, room);
-        line(&p, regular(11.0), t.text_dim, 29.0, r.max.x - 40.0);
+        line(&p, regular(11.0), t.text_dim, 29.0, r.width() - 40.0);
         let mut remove = false;
         if let Some(x) = &x_resp {
             if x.hovered() {
@@ -515,7 +550,7 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
             icons::paint(ui.painter(), x_rect.shrink(6.0), "close", t.icon, t.accent);
             remove = x.clicked();
         }
-        resp.context_menu(|ui| {
+        resp.context_menu(crate::rtl::inside(|ui| {
             if crate::widgets::menu_choice(ui, tl!("Open")).clicked() {
                 leave_with(app, "file.open", json!({"path": p}));
                 ui.close();
@@ -533,7 +568,7 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
                 let _ = app.run("ui.recentClear", json!({}));
                 ui.close();
             }
-        });
+        }));
         // Delete on the row that has the keyboard takes it off the list, as the button does.
         remove |= resp.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete));
         if remove {
@@ -652,7 +687,7 @@ fn info_page(app: &mut WordApp, ui: &mut Ui) {
         let _ = app.run("file.rename", json!({}));
     }
     let info = app.session.run("file.info", &json!({})).unwrap_or_default();
-    ui.columns(2, |cols| {
+    crate::rtl::columns(ui, 2, |cols| {
         let ui = &mut cols[0];
         ui.label(egui::RichText::new(tl!("Properties")).font(semibold(15.0)));
         // The fields edit a copy of the document's properties that is read afresh every frame,
@@ -662,8 +697,14 @@ fn info_page(app: &mut WordApp, ui: &mut Ui) {
         let mut props = app.session.doc.core.clone();
         let mut edited = None;
         let mut focused = None;
-        egui::Grid::new("props").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-            for (l, v) in [("Title", &mut props.title), ("Subject", &mut props.subject), ("Author", &mut props.creator), ("Keywords", &mut props.keywords), ("Category", &mut props.category)] {
+        crate::rtl::Grid::new("props").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+            for (l, v) in [
+                ("Title", &mut props.title),
+                ("Subject", &mut props.subject),
+                ("Author", &mut props.creator),
+                ("Keywords", &mut props.keywords),
+                ("Category", &mut props.category),
+            ] {
                 let label = ui.label(tl!(l));
                 let r = ui.add(crate::widgets::text_line(v).id_salt(("info-prop", l))).labelled_by(label.id);
                 if r.changed() {
@@ -741,7 +782,7 @@ fn recovery_page(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("No recovery copies."));
     }
     let busy = app.session.recovery_busy();
-    egui::Grid::new("recovery_documents").min_col_width(180.0).spacing(vec2(24.0, 16.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("recovery_documents").min_col_width(180.0).spacing(vec2(24.0, 16.0)).show(ui, |ui| {
         if !documents.is_empty() {
             ui.strong(tl!("Document"));
             ui.strong(tl!("Recovery copy"));
@@ -785,7 +826,7 @@ fn versions(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(18.0);
     ui.label(egui::RichText::new(tl!("Version History")).font(semibold(15.0)));
     ui.label(egui::RichText::new(tl!("Versions are kept while the document is open (a .docx file has no versions).")).small().weak());
-    let note_id = ui.id().with("version-note");
+    let note_id = ui.scope_id().with("version-note");
     let mut note: String = ui.data(|d| d.get_temp(note_id)).unwrap_or_default();
     ui.horizontal(|ui| {
         let label = ui.label(tl!("Comments on version"));

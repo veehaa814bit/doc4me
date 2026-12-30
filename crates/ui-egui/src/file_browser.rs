@@ -408,7 +408,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let mut open = true;
     let mut done: Option<Vec<PathBuf>> = None;
-    let id = egui::Id::new("builtin_file_browser");
+    let id = egui::Id::unique("builtin_file_browser");
     crate::dialogs::backdrop(ctx, id);
     let keys = crate::dialog_keys::before(ctx, egui::LayerId::new(egui::Order::Middle, id), true);
     let shown = egui::Window::new(tl!(b.title()))
@@ -417,10 +417,13 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -20.0))
         .open(&mut open)
-        .show(ctx, |ui| {
-            ui.set_width(620.0);
-            done = body(ui, &mut b, &t);
-        });
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                ui.set_width(620.0);
+                done = body(ui, &mut b, &t);
+            }),
+        );
     crate::dialog_keys::after(ctx, keys);
     if let Some(shown) = shown {
         ctx.memory_mut(|m| m.set_modal_layer(shown.response.layer_id));
@@ -511,9 +514,15 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Vec<PathBuf>> {
                     } else if resp.hovered() {
                         ui.painter().rect_filled(r, 2.0, t.hover);
                     }
-                    let icon = Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(18.0, 18.0));
+                    let icon = crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + 14.0, r.center().y), vec2(18.0, 18.0)));
                     icons::paint(ui.painter(), icon, if e.dir { "folder" } else { "file" }, t.icon, t.accent);
-                    ui.painter().with_clip_rect(r).text(pos2(r.min.x + 30.0, r.center().y), Align2::LEFT_CENTER, &e.name, regular(13.0), t.text);
+                    ui.painter().with_clip_rect(r).text(
+                        crate::rtl::flip_pos(r, pos2(r.min.x + 30.0, r.center().y)),
+                        crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                        &e.name,
+                        regular(13.0),
+                        t.text,
+                    );
                     if resp.double_clicked() {
                         if e.dir {
                             go = Some(e.path.clone());
@@ -568,11 +577,14 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Vec<PathBuf>> {
         }
         let mut filter = b.filter;
         let current = b.filters.get(b.filter).map(|(l, _)| tl!(l.as_str()).to_string()).unwrap_or_default();
-        egui::ComboBox::from_id_salt("builtin_file_browser_type").selected_text(current).width(150.0).show_ui(ui, |ui| {
-            for (i, (l, _)) in b.filters.iter().enumerate() {
-                ui.pick_value(&mut filter, i, tl!(l.as_str()));
-            }
-        });
+        egui::ComboBox::from_id_salt("builtin_file_browser_type").selected_text(current).width(150.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (i, (l, _)) in b.filters.iter().enumerate() {
+                    ui.pick_value(&mut filter, i, tl!(l.as_str()));
+                }
+            }),
+        );
         retype = (filter != b.filter).then_some(filter);
     });
     if let Some(filter) = retype {
@@ -582,7 +594,7 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Vec<PathBuf>> {
     let mut cancel = !escape_used && ui.input(|i| i.key_pressed(egui::Key::Escape));
     let enter = !location_done && ui.input(|i| i.key_pressed(egui::Key::Enter));
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             cancel |= ui.button(tl!("Cancel")).clicked();
             let ok = ui.add(egui::Button::new(egui::RichText::new(tl!(b.ok_label())).color(egui::Color32::WHITE)).fill(APP_COLOR));
             pick |= ok.clicked() || enter;

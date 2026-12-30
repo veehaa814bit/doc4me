@@ -260,7 +260,7 @@ pub(crate) fn buttons(ui: &mut Ui, ok: &str, cancel: &str, ok_enabled: bool) -> 
     let mut r = (false, false);
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!(cancel)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 r.1 = true;
             }
@@ -471,37 +471,36 @@ impl ColumnsForm {
 
 /// A preset tile: a small page with its columns.
 fn preset_tile(ui: &mut Ui, label: &str, widths: &[f32], on: bool, t: &Tokens) -> bool {
-    let resp = ui
-        .vertical(|ui| {
-            let (r, resp) = ui.allocate_exact_size(vec2(44.0, 52.0), Sense::click());
-            let fill = if on {
-                t.checked
-            } else if resp.hovered() {
-                t.hover
-            } else {
-                Color32::TRANSPARENT
-            };
-            ui.painter().rect(r, 3.0, fill, Stroke::new(1.0, if on { t.accent } else { t.border }), egui::StrokeKind::Inside);
-            let page = Rect::from_min_size(r.min + vec2(9.0, 7.0), vec2(26.0, 38.0));
-            ui.painter().rect(page, 0.0, t.input, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
-            let inner = page.shrink(4.0);
-            let gap = 3.5;
-            let total: f32 = widths.iter().sum::<f32>().max(1.0);
-            let avail = inner.width() - gap * (widths.len() as f32 - 1.0);
-            let mut x = inner.min.x;
-            for w in widths {
-                let cw = avail * w / total;
-                let mut y = inner.min.y;
-                while y + 1.5 <= inner.max.y {
-                    ui.painter().line_segment([pos2(x, y), pos2(x + cw, y)], Stroke::new(1.0, t.text_dim));
-                    y += 3.0;
-                }
-                x += cw + gap;
+    let resp = crate::rtl::vertical(ui, |ui| {
+        let (r, resp) = ui.allocate_exact_size(vec2(44.0, 52.0), Sense::click());
+        let fill = if on {
+            t.checked
+        } else if resp.hovered() {
+            t.hover
+        } else {
+            Color32::TRANSPARENT
+        };
+        ui.painter().rect(r, 3.0, fill, Stroke::new(1.0, if on { t.accent } else { t.border }), egui::StrokeKind::Inside);
+        let page = Rect::from_min_size(r.min + vec2(9.0, 7.0), vec2(26.0, 38.0));
+        ui.painter().rect(page, 0.0, t.input, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        let inner = page.shrink(4.0);
+        let gap = 3.5;
+        let total: f32 = widths.iter().sum::<f32>().max(1.0);
+        let avail = inner.width() - gap * (widths.len() as f32 - 1.0);
+        let mut x = inner.min.x;
+        for w in widths {
+            let cw = avail * w / total;
+            let mut y = inner.min.y;
+            while y + 1.5 <= inner.max.y {
+                ui.painter().line_segment([pos2(x, y), pos2(x + cw, y)], Stroke::new(1.0, t.text_dim));
+                y += 3.0;
             }
-            ui.label(egui::RichText::new(tl!(label)).small());
-            resp
-        })
-        .inner;
+            x += cw + gap;
+        }
+        ui.label(egui::RichText::new(tl!(label)).small());
+        resp
+    })
+    .inner;
     resp.clicked()
 }
 
@@ -564,11 +563,15 @@ fn columns_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ColumnsForm) -> bool {
     });
     ui.add_space(6.0);
     ui.label(egui::RichText::new(tl!("Width and spacing")).font(semibold(12.5)));
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
+        crate::rtl::vertical(ui, |ui| {
+            // Filled from the right, the list would take the room of the preview.
+            if crate::rtl::on() {
+                ui.set_width(300.0);
+            }
             let mut changed = None;
             egui::ScrollArea::vertical().id_salt("columns_widths").max_height(130.0).show(ui, |ui| {
-                egui::Grid::new("columns_grid").num_columns(3).spacing(vec2(12.0, 4.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("columns_grid").num_columns(3).spacing(vec2(12.0, 4.0)).show(ui, |ui| {
                     ui.label(tl!("Col #:"));
                     ui.label(tl!("Width:"));
                     ui.label(tl!("Spacing:"));
@@ -618,7 +621,7 @@ fn columns_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ColumnsForm) -> bool {
             }
         });
         ui.add_space(8.0);
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(tl!("Preview"));
             columns_preview(ui, f, &t);
         });
@@ -634,11 +637,14 @@ fn columns_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ColumnsForm) -> bool {
             options.insert(0, ("selection", "Selected text"));
         }
         let shown = options.iter().find(|(k, _)| *k == f.apply).map(|(_, l)| *l).unwrap_or("This section");
-        egui::ComboBox::from_id_salt("columns_apply").selected_text(tl!(shown)).width(180.0).show_ui(ui, |ui| {
-            for (k, l) in &options {
-                ui.pick_value(&mut f.apply, (*k).to_string(), tl!(l));
-            }
-        });
+        egui::ComboBox::from_id_salt("columns_apply").selected_text(tl!(shown)).width(180.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (k, l) in &options {
+                    ui.pick_value(&mut f.apply, (*k).to_string(), tl!(l));
+                }
+            }),
+        );
     });
     let (ok, cancel) = buttons(ui, "OK", "Cancel", true);
     if ok {
@@ -706,7 +712,7 @@ fn drop_cap_ui(app: &mut WordApp, ui: &mut Ui, f: &mut DropCapForm) -> bool {
     let fams = app.previews.families();
     let prev = app.previews.font_preview_fn();
     ui.add_enabled_ui(f.position != "none", |ui| {
-        egui::Grid::new("drop_cap_grid").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("drop_cap_grid").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
             ui.label(tl!("Font:"));
             let shown = app.previews.font_shown(&f.font);
             if let Some(pick) = crate::widgets::font_combo(ui, "drop_cap_font", 190.0, &shown, &fams, Some(&*prev)) {
@@ -1074,10 +1080,10 @@ fn symbol_cell(app: &mut WordApp, ui: &mut Ui, font: &str, c: char, selected: bo
         let tint = if selected { t.on_accent } else { t.text };
         ui.painter().image(tex.id(), Rect::from_center_size(r.center(), sz), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
     }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, c));
-    resp.on_hover_ui(|ui| {
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, c));
+    resp.on_hover_ui(crate::rtl::inside(|ui| {
         ui.label(symbol_tip(c, font));
-    })
+    }))
 }
 
 fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
@@ -1112,7 +1118,13 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
                     if resp.hovered() {
                         ui.painter().rect_filled(r, 3.0, t.hover);
                     }
-                    ui.painter().text(pos2(r.min.x + 8.0, r.center().y), egui::Align2::LEFT_CENTER, name, regular(12.0), t.text);
+                    ui.painter().text(
+                        crate::rtl::flip_pos(r, pos2(r.min.x + 8.0, r.center().y)),
+                        crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                        name,
+                        regular(12.0),
+                        t.text,
+                    );
                     resp
                 } else {
                     pf(ui, name)
@@ -1126,14 +1138,17 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
             ui.label(tl!("Subset:"));
             let current = f.selected.and_then(subset_of).unwrap_or("");
             let mut chosen = None;
-            egui::ComboBox::from_id_salt("symbol_subset").selected_text(current).width(170.0).show_ui(ui, |ui| {
-                for (name, a, b) in SUBSETS {
-                    let i = f.chars.partition_point(|c| (*c as u32) < *a);
-                    if f.chars.get(i).is_some_and(|c| (*c as u32) <= *b) && ui.pick_label(*name == current, *name).clicked() {
-                        chosen = Some(*name);
+            egui::ComboBox::from_id_salt("symbol_subset").selected_text(current).width(170.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (name, a, b) in SUBSETS {
+                        let i = f.chars.partition_point(|c| (*c as u32) < *a);
+                        if f.chars.get(i).is_some_and(|c| (*c as u32) <= *b) && ui.pick_label(*name == current, *name).clicked() {
+                            chosen = Some(*name);
+                        }
                     }
-                }
-            });
+                }),
+            );
             if let Some(s) = chosen {
                 f.jump_to(s);
             }
@@ -1203,7 +1218,7 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
         ui.horizontal(|ui| {
             let name = f.selected.map(|c| format!("U+{:04X}", c as u32)).unwrap_or_default();
             ui.label(egui::RichText::new(name).font(semibold(12.0)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
                 ui.label(tl!("from Unicode (hex)"));
                 let resp = ui.add(egui::TextEdit::singleline(&mut f.code).desired_width(70.0).font(egui::TextStyle::Monospace));
                 if resp.changed() {
@@ -1246,7 +1261,7 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
 fn special_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm, insert: &mut Option<(Value, String, String)>, t: &Tokens) -> bool {
     let mut double = false;
     egui::ScrollArea::vertical().id_salt("special_chars").max_height(CELL * GRID_ROWS as f32 + 60.0).auto_shrink([false, false]).show(ui, |ui| {
-        egui::Grid::new("special_grid").num_columns(3).striped(true).spacing(vec2(14.0, 4.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("special_grid").num_columns(3).striped(true).spacing(vec2(14.0, 4.0)).show(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Character")).font(semibold(12.0)));
             ui.label("");
             ui.label(egui::RichText::new(tl!("Shortcut key:")).font(semibold(12.0)));
@@ -1573,18 +1588,21 @@ impl FieldForm {
 fn field_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FieldForm) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.set_width(620.0);
-    ui.horizontal_top(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
         // Left: category and field names.
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(200.0);
             ui.label(egui::RichText::new(tl!("Pick a field from the list")).font(semibold(12.5)));
             ui.label(tl!("Categories:"));
             let shown = tl!(f.category.as_str()).to_string();
-            egui::ComboBox::from_id_salt("field_category").selected_text(shown).width(190.0).show_ui(ui, |ui| {
-                for c in FIELD_CATEGORIES {
-                    ui.pick_value(&mut f.category, (*c).to_string(), tl!(c));
-                }
-            });
+            egui::ComboBox::from_id_salt("field_category").selected_text(shown).width(190.0).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for c in FIELD_CATEGORIES {
+                        ui.pick_value(&mut f.category, (*c).to_string(), tl!(c));
+                    }
+                }),
+            );
             ui.label(tl!("Field names:"));
             let mut picked = None;
             egui::Frame::new().stroke(Stroke::new(1.0, t.border)).inner_margin(2.0).show(ui, |ui| {
@@ -1602,7 +1620,7 @@ fn field_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FieldForm) -> bool {
         });
         ui.add_space(14.0);
         // Right: the field's options, or its code.
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.label(egui::RichText::new(tl!("Field properties")).font(semibold(12.5)));
             if let Some((_, _, desc)) = FIELDS.iter().find(|(n, _, _)| *n == f.name) {
                 ui.label(egui::RichText::new(format!("{} {}", tl!("Description:"), tl!(desc))).small().color(t.text_dim));
@@ -1669,11 +1687,14 @@ fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
             egui::ComboBox::from_id_salt("field_number")
                 .selected_text(if shown == "(none)" { tl!(shown) } else { shown })
                 .width(200.0)
-                .show_ui(ui, |ui| {
-                    for (v, l) in NUMBER_FORMATS {
-                        ui.pick_value(&mut f.number_format, (*v).to_string(), if *l == "(none)" { tl!(l) } else { l });
-                    }
-                })
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (v, l) in NUMBER_FORMATS {
+                            ui.pick_value(&mut f.number_format, (*v).to_string(), if *l == "(none)" { tl!(l) } else { l });
+                        }
+                    }),
+                )
                 .response
                 .labelled_by(label.id);
         }
@@ -1686,11 +1707,14 @@ fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
                 egui::ComboBox::from_id_salt("field_bookmark")
                     .selected_text(f.target.clone())
                     .width(200.0)
-                    .show_ui(ui, |ui| {
-                        for b in &f.bookmarks {
-                            ui.pick_value(&mut f.target, b.clone(), b);
-                        }
-                    })
+                    .show_ui(
+                        ui,
+                        crate::rtl::inside(|ui| {
+                            for b in &f.bookmarks {
+                                ui.pick_value(&mut f.target, b.clone(), b);
+                            }
+                        }),
+                    )
                     .response
                     .labelled_by(label.id);
             }
@@ -1713,11 +1737,14 @@ fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
             egui::ComboBox::from_id_salt("field_style")
                 .selected_text(tl!(&f.target))
                 .width(200.0)
-                .show_ui(ui, |ui| {
-                    for name in &f.styles {
-                        ui.pick_value(&mut f.target, name.clone(), tl!(name));
-                    }
-                })
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for name in &f.styles {
+                            ui.pick_value(&mut f.target, name.clone(), tl!(name));
+                        }
+                    }),
+                )
                 .response
                 .labelled_by(label.id);
             for (letter, label) in STYLEREF_SWITCHES {
@@ -1742,13 +1769,16 @@ fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
         egui::ComboBox::from_id_salt("field_text_format")
             .selected_text(tl!(shown))
             .width(200.0)
-            .show_ui(ui, |ui| {
-                for (_, value, name) in TEXT_FORMATS {
-                    if ui.pick_label(f.text_format == *value, tl!(name)).clicked() {
-                        picked = Some(*value);
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (_, value, name) in TEXT_FORMATS {
+                        if ui.pick_label(f.text_format == *value, tl!(name)).clicked() {
+                            picked = Some(*value);
+                        }
                     }
-                }
-            })
+                }),
+            )
             .response
             .labelled_by(label.id);
         if let Some(value) = picked {

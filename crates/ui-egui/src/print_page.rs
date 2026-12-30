@@ -225,23 +225,26 @@ fn paper_choice(app: &mut WordApp, ui: &mut Ui) {
     let settings = &mut app.ui.print;
     let standard = || doc4me_geom::paper_by_name(&settings.paper).map_or_else(|| tl!("No scaling").to_owned(), |(name, w, h)| label(name, w, h));
     let shown = settings.printer_paper.as_ref().map_or_else(standard, own);
-    egui::ComboBox::from_id_salt("print_paper").width(260.0).height(360.0).selected_text(shown).show_ui(ui, |ui| {
-        let sizes = doc4me_geom::PAPER_SIZES.iter().map(|&(name, w, h)| (name, label(name, w, h)));
-        for (id, name) in std::iter::once(("none", tl!("No scaling").to_owned())).chain(sizes) {
-            if ui.pick_label(settings.printer_paper.is_none() && settings.paper == id, name).clicked() {
-                (settings.paper, settings.printer_paper) = (id.into(), None);
+    egui::ComboBox::from_id_salt("print_paper").width(260.0).height(360.0).selected_text(shown).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            let sizes = doc4me_geom::PAPER_SIZES.iter().map(|&(name, w, h)| (name, label(name, w, h)));
+            for (id, name) in std::iter::once(("none", tl!("No scaling").to_owned())).chain(sizes) {
+                if ui.pick_label(settings.printer_paper.is_none() && settings.paper == id, name).clicked() {
+                    (settings.paper, settings.printer_paper) = (id.into(), None);
+                }
             }
-        }
-        // The same paper under the same name is in the list above.
-        for (i, paper) in app.printing.papers.list().iter().filter(|p| doc4me_geom::paper_by_name(&p.name).is_none()).enumerate() {
-            if i == 0 {
-                ui.separator();
+            // The same paper under the same name is in the list above.
+            for (i, paper) in app.printing.papers.list().iter().filter(|p| doc4me_geom::paper_by_name(&p.name).is_none()).enumerate() {
+                if i == 0 {
+                    ui.separator();
+                }
+                if ui.pick_label(settings.printer_paper.as_ref() == Some(paper), own(paper)).clicked() {
+                    settings.printer_paper = Some(paper.clone());
+                }
             }
-            if ui.pick_label(settings.printer_paper.as_ref() == Some(paper), own(paper)).clicked() {
-                settings.printer_paper = Some(paper.clone());
-            }
-        }
-    });
+        }),
+    );
 }
 
 /// A choice list over `(id, label)` pairs; true when the choice changed.
@@ -253,14 +256,17 @@ fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)])
 fn choice_of(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)], by: Option<egui::Id>) -> bool {
     let shown = items.iter().find(|(id, _)| *id == current.as_str()).map_or("", |(_, l)| *l);
     let mut changed = false;
-    let list = egui::ComboBox::from_id_salt(salt).width(260.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
-        for (id, label) in items {
-            if ui.pick_label(current == id, tl!(label)).clicked() && current != id {
-                *current = (*id).to_string();
-                changed = true;
+    let list = egui::ComboBox::from_id_salt(salt).width(260.0).selected_text(tl!(shown)).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (id, label) in items {
+                if ui.pick_label(current == id, tl!(label)).clicked() && current != id {
+                    *current = (*id).to_string();
+                    changed = true;
+                }
             }
-        }
-    });
+        }),
+    );
     if let Some(by) = by {
         list.response.labelled_by(by);
     }
@@ -280,7 +286,7 @@ fn made_from(app: &WordApp) -> MadeFrom {
 /// The output layout, kept while what it is made from is unchanged (laying out every frame would
 /// be slow).
 fn layout_of(app: &WordApp, ctx: &egui::Context) -> Arc<DocLayout> {
-    let id = egui::Id::new("print_page_layout");
+    let id = egui::Id::unique("print_page_layout");
     let key = made_from(app);
     if let Some((k, l)) = ctx.data(|d| d.get_temp::<(MadeFrom, Arc<DocLayout>)>(id))
         && k == key
@@ -350,7 +356,7 @@ fn sheet_texture(
     cache: &str,
 ) -> Option<TextureHandle> {
     // Keep preview and visible thumbnails independently, with a bounded number of textures.
-    let id = egui::Id::new((cache, index % 16));
+    let id = egui::Id::unique((cache, index % 16));
     // The graphics card's limit changes with it, as when the window moves to another one's display.
     let side = ctx.input(|i| i.max_texture_side);
     let sheet = sheets.get(index)?;
@@ -394,16 +400,21 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let full = ui.available_rect_before_wrap();
     let panel_w = 320.0_f32.min(full.width() * 0.6).max(220.0);
     let panel = Rect::from_min_max(pos2(full.max.x - panel_w, full.min.y), full.max);
+    let panel = crate::rtl::flip(full, panel);
     let thumbs = full.width() >= panel_w + 96.0 + 40.0 + 320.0;
     let mut left = full.min.x;
     if thumbs {
         let area = Rect::from_min_max(pos2(left, full.min.y), pos2(left + 96.0, full.max.y));
+        let area = crate::rtl::flip(full, area);
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| thumbnails(app, ui, &lay, &sheets));
         left += 116.0;
     }
-    let center = Rect::from_min_max(pos2(left, full.min.y), pos2((panel.min.x - 20.0).max(left + 60.0), full.max.y));
+    let center = Rect::from_min_max(pos2(left, full.min.y), pos2((full.max.x - panel_w - 20.0).max(left + 60.0), full.max.y));
+    let center = crate::rtl::flip(full, center);
     ui.scope_builder(egui::UiBuilder::new().max_rect(center), |ui| {
-        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| preview(app, ui, &lay, &sheets));
+        crate::rtl::left_to_right(ui, |ui| {
+            egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| preview(app, ui, &lay, &sheets));
+        });
     });
     settings_panel(app, ui, panel, &lay);
     ui.allocate_rect(full, Sense::hover());
@@ -422,7 +433,7 @@ fn thumbnails(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet])
             let (cell, response) = ui.allocate_exact_size(vec2(88.0, row_h), Sense::click());
             let rect = Rect::from_min_size(pos2(cell.center().x - width / 2.0, cell.min.y + 6.0), vec2(width, height));
             let label = sheet_name(&app.ui.print, page, total);
-            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, page == app.ui.print.preview, &label));
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, page == app.ui.print.preview, &label));
             ui.painter().rect_filled(rect.translate(vec2(1.0, 2.0)), 0.0, t.page_shadow);
             ui.painter().rect(rect, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
             if let Some(texture) = sheet_texture(app, &ctx, lay, sheets, page, width, "print_thumbnail") {
@@ -595,18 +606,21 @@ const SAVE_FORMATS: [(&str, &str, &str, (u8, u8, u8)); 12] = [
 
 fn format_picker(app: &mut WordApp, ui: &mut Ui) {
     let selected = SAVE_FORMATS.iter().find(|format| format.1 == app.ui.print.export_format).unwrap_or(&SAVE_FORMATS[1]);
-    egui::ComboBox::from_id_salt("print_export_format").selected_text(tl!(selected.0)).width(200.0).show_ui(ui, |ui| {
-        for (label, ext, tag, (r, g, b)) in SAVE_FORMATS {
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
-                ui.painter().rect_filled(rect, 2.0, egui::Color32::from_rgb(r, g, b));
-                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, tag, regular(7.0), egui::Color32::WHITE);
-                if ui.pick_label(app.ui.print.export_format == ext, tl!(label)).clicked() {
-                    app.ui.print.export_format = ext.into();
-                }
-            });
-        }
-    });
+    egui::ComboBox::from_id_salt("print_export_format").selected_text(tl!(selected.0)).width(200.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (label, ext, tag, (r, g, b)) in SAVE_FORMATS {
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
+                    ui.painter().rect_filled(rect, 2.0, egui::Color32::from_rgb(r, g, b));
+                    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, tag, regular(7.0), egui::Color32::WHITE);
+                    if ui.pick_label(app.ui.print.export_format == ext, tl!(label)).clicked() {
+                        app.ui.print.export_format = ext.into();
+                    }
+                });
+            }
+        }),
+    );
 }
 
 /// Word's keys on the print preview, when nothing else has the keyboard: Page Up / Page Down move
@@ -663,7 +677,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet]) {
     let aspect = sheets.get(page).map_or(11.0 / 8.5, |s| s.height.max(1.0) / s.width.max(1.0)).clamp(0.2, 5.0);
     let (r, resp) = ui.allocate_exact_size(vec2(width, width * aspect), Sense::click());
     let label = sheet_name(&app.ui.print, page, total);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     ui.painter().rect_filled(r.translate(vec2(2.0, 3.0)), 0.0, t.page_shadow);
     ui.painter().rect(r, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
     // Zoomed in, half the page across and down shows, from `pan` (rendered at twice the width).
@@ -686,7 +700,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet]) {
     ui.horizontal(|ui| {
         let nav = |ui: &mut Ui, icon: &str, tip: &str, enabled: bool| {
             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), if enabled { Sense::click() } else { Sense::hover() });
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tip));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
             let col = if enabled { t.icon } else { t.text_disabled };
             if enabled && (resp.hovered() || resp.has_focus()) {
                 ui.painter().rect_filled(r, 3.0, t.hover);

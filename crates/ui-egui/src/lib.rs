@@ -139,6 +139,7 @@ mod recent_files;
 mod revision_tip;
 pub mod ribbon;
 pub mod ribbon_keys;
+pub mod rtl;
 pub mod ruler_indents;
 mod ruler_tabs;
 pub mod screen_clip;
@@ -699,6 +700,8 @@ pub struct WordApp {
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
     pending_shots: Vec<PendingShot>,
+    /// The window pictures taken since the last frame, by token.
+    taken_shots: std::sync::Arc<std::sync::Mutex<Vec<(u64, std::sync::Arc<egui::ColorImage>)>>>,
     agents: Option<agents::Agents>,
     /// An agent's input is being played: the folders it is kept to, and the frames left.
     acting: Option<(std::sync::Arc<doc4me_engine::file_access::AutomationRoots>, u8)>,
@@ -724,9 +727,6 @@ pub struct WordApp {
     /// Document faces the interface borrows for what people wrote in scripts its own fonts lack (see [`screen_glyphs`]).
     pub(crate) borrowed_faces: Vec<std::sync::Arc<doc4me_fonts::FontFace>>,
     pub(crate) screen_glyphs: screen_glyphs::ScreenGlyphs,
-    /// File › Options › Interface language: a language the interface draws only imperfectly,
-    /// picked and waiting for the user to confirm it ([`i18n::Lang::renders_imperfectly`]).
-    pub(crate) language_warning: Option<i18n::Lang>,
     fonts_frames: u32,
     /// The effective interface theme last installed in egui ([`theme::apply`]).
     applied_theme: Option<theme::Appearance>,
@@ -960,6 +960,7 @@ impl WordApp {
             shot_token: 0,
             queued_shots: Vec::new(),
             pending_shots: Vec::new(),
+            taken_shots: Default::default(),
             agents: None,
             acting: None,
             automated_at: None,
@@ -974,7 +975,6 @@ impl WordApp {
             want_system_cjk: false,
             borrowed_faces: Vec::new(),
             screen_glyphs: Default::default(),
-            language_warning: None,
             fonts_frames: 0,
             applied_theme: None,
             // Inert until the app binary calls `watch_desktop_theme`.
@@ -3166,6 +3166,7 @@ impl WordApp {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
         i18n::set_current(i18n::Lang::from_pref(&self.ui.language));
+        rtl::sync(&ctx);
         doc4me_engine::set_reference_error(i18n::tr(i18n::current(), "Error! Reference source not found."));
         doc4me_engine::set_bookmark_error(i18n::tr(i18n::current(), "Error! Bookmark not defined."));
         // Animation effects off: egui's scroll areas get a wheel notch whole, not eased in.
@@ -3425,7 +3426,11 @@ impl WordApp {
         self.queued_shots.retain_mut(|(token, at, frames)| {
             *frames += 1;
             if now >= *at && *frames >= 3 {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::new(*token)));
+                let (token, taken, repaint) = (*token, self.taken_shots.clone(), ctx.clone());
+                ctx.request_screenshot(move |image| {
+                    taken.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((token, image));
+                    repaint.request_repaint();
+                });
                 false
             } else {
                 true
@@ -3440,20 +3445,8 @@ impl WordApp {
         if self.pending_shots.is_empty() {
             return;
         }
-        let events: Vec<_> = ctx.input(|i| {
-            i.raw
-                .events
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Screenshot { user_data, image, .. } => {
-                        let token = user_data.data.as_ref().and_then(|d| d.downcast_ref::<u64>()).copied()?;
-                        Some((token, image.clone()))
-                    }
-                    _ => None,
-                })
-                .collect()
-        });
-        for (token, image) in events {
+        let taken = std::mem::take(&mut *self.taken_shots.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+        for (token, image) in taken {
             if let Some(i) = self.pending_shots.iter().position(|s| s.token == token) {
                 let PendingShot { path, region, reply, roots, .. } = self.pending_shots.remove(i);
                 let scale = ctx.pixels_per_point();
@@ -4179,6 +4172,7 @@ mod tests {
         frame(&mut a, vec![egui::Event::PointerMoved(over_page)]);
         let before = a.canvas.scale;
         let wheel = |y: f32| egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
             unit: egui::MouseWheelUnit::Line,
             delta: egui::vec2(0.0, y),
             phase: egui::TouchPhase::Move,
@@ -4264,7 +4258,13 @@ mod tests {
         }
         let over_page = a.canvas.canvas_rect.unwrap().center();
         frame(&mut a, vec![egui::Event::PointerMoved(over_page)]);
-        let wheel = |unit, y: f32, phase| egui::Event::MouseWheel { unit, delta: egui::vec2(0.0, y), phase, modifiers: egui::Modifiers::NONE };
+        let wheel = |unit, y: f32, phase| egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
+            unit,
+            delta: egui::vec2(0.0, y),
+            phase,
+            modifiers: egui::Modifiers::NONE,
+        };
         let start = a.canvas.scroll_offset.y;
         frame(&mut a, vec![wheel(egui::MouseWheelUnit::Point, -40.0, egui::TouchPhase::Start)]);
         assert_eq!(a.canvas.scroll_offset.y, start + 40.0, "the first touchpad delta lands in the same frame");
@@ -4344,6 +4344,7 @@ mod tests {
         frame(
             &mut a,
             vec![egui::Event::MouseWheel {
+                source: egui::MouseWheelSource::Unknown,
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, -65.0),
                 phase: egui::TouchPhase::Start,
@@ -4490,6 +4491,7 @@ mod tests {
         let over_page = a.canvas.canvas_rect.unwrap().center();
         frame(&mut a, vec![egui::Event::PointerMoved(over_page)]);
         let notch_down = || egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
             unit: egui::MouseWheelUnit::Line,
             delta: egui::vec2(0.0, -1.0),
             phase: egui::TouchPhase::Move,
@@ -4545,6 +4547,7 @@ mod tests {
         frame(&mut a, vec![egui::Event::PointerMoved(over_page)]);
         frame(&mut a, Vec::new());
         let ctrl_wheel = |notches: f32| egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
             unit: egui::MouseWheelUnit::Line,
             delta: egui::vec2(0.0, notches),
             phase: egui::TouchPhase::Move,

@@ -446,16 +446,19 @@ fn length(v: &mut f32, lo: f32, hi: f32) -> egui::DragValue<'_> {
 
 fn choice(ui: &mut Ui, id: &str, value: &mut String, options: &[(&str, &str)]) {
     let shown = options.iter().find(|(v, _)| *v == value.as_str()).map_or("", |(_, l)| *l);
-    egui::ComboBox::from_id_salt(id).selected_text(tl!(shown)).width(150.0).show_ui(ui, |ui| {
-        for (v, l) in options {
-            ui.pick_value(value, v.to_string(), tl!(l));
-        }
-    });
+    egui::ComboBox::from_id_salt(id).selected_text(tl!(shown)).width(150.0).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (v, l) in options {
+                ui.pick_value(value, v.to_string(), tl!(l));
+            }
+        }),
+    );
 }
 
 /// One axis of Position: Alignment or Absolute position, and what it's measured from.
 fn axis_ui(ui: &mut Ui, id: &str, a: &mut Axis, aligns: &[(&str, &str)], froms: &[(&str, &str)]) {
-    egui::Grid::new(id).num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new(id).num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         let mut aligned = !a.align.is_empty();
         if ui.radio(aligned, tl!("Alignment")).clicked() && !aligned {
             aligned = true;
@@ -506,7 +509,7 @@ fn layout_ui(ui: &mut Ui, f: &mut LayoutForm) {
             });
             heading(ui, "Distance from text");
             let floats = f.wrap != "inline";
-            egui::Grid::new("lay_dist").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("lay_dist").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 for (i, l) in ["Top:", "Left:", "Bottom:", "Right:"].into_iter().enumerate() {
                     let k = [0, 2, 1, 3][i];
                     ui.add_enabled(floats, egui::Label::new(tl!(l)));
@@ -532,7 +535,7 @@ type Size<'a> = (&'a mut f32, &'a mut f32, &'a mut bool, &'a mut Option<(f32, f3
 /// ratio is locked.
 fn size_ui(ui: &mut Ui, id: &str, (w, h, lock, seen): Size<'_>, rotation: &mut f32, scale: &mut Scale) {
     let (w0, h0) = seen.unwrap_or((*w, *h));
-    egui::Grid::new(id).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new(id).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         for (label, side) in [("Height:", &mut *h), ("Width:", &mut *w)] {
             let label = ui.label(tl!(label));
             ui.add(length(side, 1.0, MAX_SIDE)).labelled_by(label.id);
@@ -543,7 +546,7 @@ fn size_ui(ui: &mut Ui, id: &str, (w, h, lock, seen): Size<'_>, rotation: &mut f
         ui.end_row();
     });
     heading(ui, "Scale");
-    egui::Grid::new((id, "scale")).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new((id, "scale")).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         let base = scale.base();
         for (label, side, base) in [("Height:", &mut *h, base.1), ("Width:", &mut *w, base.0)] {
             let label = ui.label(tl!(label));
@@ -610,7 +613,7 @@ fn picture_ui(ui: &mut Ui, f: &mut PictureForm) {
     match f.tab {
         0 => {
             heading(ui, "Picture Corrections");
-            egui::Grid::new("fp_adj").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("fp_adj").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("Brightness:"));
                 ui.add(egui::Slider::new(&mut f.brightness, -100.0..=100.0).suffix("%"));
                 ui.end_row();
@@ -626,7 +629,7 @@ fn picture_ui(ui: &mut Ui, f: &mut PictureForm) {
         1 => size_ui(ui, "fp_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation, &mut f.scale),
         2 => {
             heading(ui, "Crop");
-            egui::Grid::new("fp_crop").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("fp_crop").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 for (i, l) in ["Left:", "Top:", "Right:", "Bottom:"].into_iter().enumerate() {
                     ui.label(tl!(l));
                     let most = crate::crop::most_percent(&f.crop.map(|c| c / 100.0), i);
@@ -645,7 +648,7 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
     tabs(ui, &mut f.tab, &["Fill & Line", "Size", "Alt Text"]);
     match f.tab {
         0 => {
-            egui::Grid::new("fs_fill").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("fs_fill").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                 ui.label(tl!("Fill:"));
                 crate::dialogs::color_field(ui, tl!("Fill:"), theme, &mut f.fill, "No Fill", "");
                 ui.end_row();

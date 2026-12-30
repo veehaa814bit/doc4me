@@ -339,7 +339,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
     match d {
         MiscDialog::DrawingGrid { horizontal, vertical, show } => {
             let unit = crate::options::unit();
-            egui::Grid::new("dgrid").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("dgrid").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 for (label, v) in [("Horizontal spacing:", &mut *horizontal), ("Vertical spacing:", &mut *vertical)] {
                     ui.label(tl!(label));
                     ui.add(
@@ -383,7 +383,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
             if fonts.is_empty() {
                 ui.label(tl!("Every font this document uses is installed."));
             } else {
-                egui::Grid::new("fsub").num_columns(2).striped(true).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("fsub").num_columns(2).striped(true).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
                     ui.label(egui::RichText::new(tl!("Missing document font")).font(semibold(12.5)));
                     ui.label(egui::RichText::new(tl!("Substituted font")).font(semibold(12.5)));
                     ui.end_row();
@@ -397,7 +397,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
             let mut close = false;
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
                     if ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         close = true;
                     }
@@ -552,7 +552,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
         MiscDialog::CellOptions { same, margins, wrap } => {
             heading(ui, "Cell margins");
             ui.checkbox(same, tl!("Same as the whole table"));
-            egui::Grid::new("cellopt").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("cellopt").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 let [top, bottom, left, right] = margins;
                 for (i, (label, v)) in [("Top:", top), ("Left:", left), ("Bottom:", bottom), ("Right:", right)].into_iter().enumerate() {
                     ui.add_enabled(!*same, egui::Label::new(tl!(label)));
@@ -583,17 +583,17 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
         MiscDialog::TablePositioning { horizontal, vertical, dist, overlap } => {
             let place = |a: &(String, f32, String)| if a.0.is_empty() { json!(a.1 * crate::options::unit().pt_per_unit()) } else { json!(a.0) };
             heading(ui, "Horizontal");
-            egui::Grid::new("tpos_h").num_columns(5).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("tpos_h").num_columns(5).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
                 let aligns = [("left", "Left"), ("right", "Right"), ("center", "Center"), ("inside", "Inside"), ("outside", "Outside")];
                 axis(ui, "tpos_h", horizontal, &aligns, &[("margin", "Margin"), ("page", "Page"), ("column", "Column")]);
             });
             heading(ui, "Vertical");
-            egui::Grid::new("tpos_v").num_columns(5).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("tpos_v").num_columns(5).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
                 let aligns = [("top", "Top"), ("bottom", "Bottom"), ("center", "Center"), ("inside", "Inside"), ("outside", "Outside")];
                 axis(ui, "tpos_v", vertical, &aligns, &[("margin", "Margin"), ("page", "Page"), ("paragraph", "Paragraph")]);
             });
             heading(ui, "Distance from surrounding text");
-            egui::Grid::new("tpos_d").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("tpos_d").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 let [left, top, right, bottom] = dist;
                 for (i, (label, v)) in [("Top:", top), ("Left:", left), ("Bottom:", bottom), ("Right:", right)].into_iter().enumerate() {
                     ui.label(tl!(label));
@@ -648,19 +648,25 @@ fn axis(ui: &mut Ui, id: &str, a: &mut (String, f32, String), aligns: &[(&str, &
     let (at, off, from) = a;
     let label = |k: &str, list: &[(&str, &'static str)]| -> &'static str { list.iter().find(|(v, _)| *v == k).map_or("Custom", |(_, l)| *l) };
     ui.label(tl!("Position:"));
-    egui::ComboBox::from_id_salt((id, "at")).selected_text(tl!(label(at, aligns))).show_ui(ui, |ui| {
-        for (v, l) in aligns {
-            ui.pick_value(at, v.to_string(), tl!(l));
-        }
-        ui.pick_value(at, String::new(), tl!("Custom"));
-    });
+    egui::ComboBox::from_id_salt((id, "at")).selected_text(tl!(label(at, aligns))).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (v, l) in aligns {
+                ui.pick_value(at, v.to_string(), tl!(l));
+            }
+            ui.pick_value(at, String::new(), tl!("Custom"));
+        }),
+    );
     ui.add_enabled(at.is_empty(), length(off, -1584.0, 1584.0));
     ui.label(tl!("Relative to:"));
-    egui::ComboBox::from_id_salt((id, "from")).selected_text(tl!(label(from, froms))).show_ui(ui, |ui| {
-        for (v, l) in froms {
-            ui.pick_value(from, v.to_string(), tl!(l));
-        }
-    });
+    egui::ComboBox::from_id_salt((id, "from")).selected_text(tl!(label(from, froms))).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            for (v, l) in froms {
+                ui.pick_value(from, v.to_string(), tl!(l));
+            }
+        }),
+    );
     ui.end_row();
 }
 

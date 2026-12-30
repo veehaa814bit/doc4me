@@ -322,11 +322,14 @@ fn insert_database(app: &mut WordApp, ui: &mut Ui, d: &mut DataDialog) -> bool {
         ui.horizontal(|ui| {
             ui.label(tl!("Sheet:"));
             let before = sheet.clone();
-            egui::ComboBox::from_id_salt("database_sheet").selected_text(sheet.as_str()).show_ui(ui, |ui| {
-                for s in sheets.iter() {
-                    ui.pick_value(sheet, s.clone(), s.as_str());
-                }
-            });
+            egui::ComboBox::from_id_salt("database_sheet").selected_text(sheet.as_str()).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for s in sheets.iter() {
+                        ui.pick_value(sheet, s.clone(), s.as_str());
+                    }
+                }),
+            );
             reload |= *sheet != before;
         });
     }
@@ -412,12 +415,15 @@ fn load_fields(v: Result<Value, String>, fields: &mut Vec<(String, bool)>, recor
 /// A field picker; "(none)" is the empty choice.
 fn field_combo(ui: &mut Ui, id: (&str, usize), fields: &[String], value: &mut String) {
     let shown = if value.is_empty() { tl!("(none)").to_string() } else { value.clone() };
-    egui::ComboBox::from_id_salt(id).width(150.0).selected_text(shown).show_ui(ui, |ui| {
-        ui.pick_value(value, String::new(), tl!("(none)"));
-        for f in fields {
-            ui.pick_value(value, f.clone(), f.as_str());
-        }
-    });
+    egui::ComboBox::from_id_salt(id).width(150.0).selected_text(shown).show_ui(
+        ui,
+        crate::rtl::inside(|ui| {
+            ui.pick_value(value, String::new(), tl!("(none)"));
+            for f in fields {
+                ui.pick_value(value, f.clone(), f.as_str());
+            }
+        }),
+    );
 }
 
 /// Filter and Sort: Filter Records and Sort Records tabs; OK runs `mailings.query`, Clear All
@@ -428,7 +434,7 @@ fn filter_sort(app: &mut WordApp, ui: &mut Ui, tab: &mut u8, fields: &[String], 
     });
     ui.separator();
     if *tab == 0 {
-        egui::Grid::new("filter_rules").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("filter_rules").num_columns(4).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
             ui.label("");
             ui.label(tl!("Field"));
             ui.label(tl!("Comparison"));
@@ -448,18 +454,21 @@ fn filter_sort(app: &mut WordApp, ui: &mut Ui, tab: &mut u8, fields: &[String], 
                 }
                 field_combo(ui, ("rule_field", i), fields, &mut r.field);
                 let name = COMPARISONS.iter().find(|(k, _)| *k == r.op).map_or("Equal to", |(_, n)| n);
-                egui::ComboBox::from_id_salt(("rule_op", i)).width(150.0).selected_text(tl!(name)).show_ui(ui, |ui| {
-                    for (k, n) in COMPARISONS {
-                        ui.pick_value(&mut r.op, k.to_string(), tl!(n));
-                    }
-                });
+                egui::ComboBox::from_id_salt(("rule_op", i)).width(150.0).selected_text(tl!(name)).show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (k, n) in COMPARISONS {
+                            ui.pick_value(&mut r.op, k.to_string(), tl!(n));
+                        }
+                    }),
+                );
                 let needs_value = !matches!(r.op.as_str(), "blank" | "notBlank");
                 ui.add_enabled(needs_value && !r.field.is_empty(), crate::widgets::text_line(&mut r.value).desired_width(150.0));
                 ui.end_row();
             }
         });
     } else {
-        egui::Grid::new("sort_keys").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("sort_keys").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
             for (i, (field, desc)) in sort.iter_mut().enumerate() {
                 ui.label(tl!(if i == 0 { "Sort by" } else { "Then by" }));
                 field_combo(ui, ("sort_field", i), fields, field);
@@ -515,7 +524,7 @@ fn table_autoformat(app: &mut WordApp, ui: &mut Ui, styles: &[(String, String)],
     });
     ui.add_space(4.0);
     heading(ui, "Apply special formats to");
-    egui::Grid::new("autoformat_look").num_columns(2).show(ui, |ui| {
+    crate::rtl::Grid::new("autoformat_look").num_columns(2).show(ui, |ui| {
         ui.checkbox(&mut look[0], tl!("Header Row"));
         ui.checkbox(&mut look[1], tl!("First Column"));
         ui.end_row();
@@ -599,10 +608,10 @@ fn autoformat_review(app: &mut WordApp, ui: &mut Ui, changes: &mut Vec<(String, 
             });
         });
         ui.horizontal(|ui| {
-            if ui.button(tl!("← Find")).clicked() {
+            if ui.button(crate::rtl::arrows(tl!("← Find"))).clicked() {
                 review_action(app, changes, "previous");
             }
-            if ui.button(tl!("Find →")).clicked() {
+            if ui.button(crate::rtl::arrows(tl!("Find →"))).clicked() {
                 review_action(app, changes, "next");
             }
             if ui.button(tl!("Reject")).clicked() && review_action(app, changes, "reject") && !changes.is_empty() {
@@ -617,7 +626,7 @@ fn autoformat_review(app: &mut WordApp, ui: &mut Ui, changes: &mut Vec<(String, 
     }
     ui.add_space(8.0);
     let mut done = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
         done |= ui.button(tl!("Close")).clicked();
     });
     done
@@ -668,10 +677,13 @@ fn merge(
     if !fixed {
         ui.horizontal(|ui| {
             ui.label(tl!("Merge to:"));
-            egui::ComboBox::from_id_salt("merge_to").selected_text(if *printer { tl!("Printer") } else { tl!("New document") }).show_ui(ui, |ui| {
-                ui.pick_value(printer, false, tl!("New document"));
-                ui.pick_value(printer, true, tl!("Printer"));
-            });
+            egui::ComboBox::from_id_salt("merge_to").selected_text(if *printer { tl!("Printer") } else { tl!("New document") }).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    ui.pick_value(printer, false, tl!("New document"));
+                    ui.pick_value(printer, true, tl!("Printer"));
+                }),
+            );
         });
     }
     heading(ui, "Merge records");
@@ -774,36 +786,42 @@ fn merge_helper(app: &mut WordApp, ui: &mut Ui, picking: &mut u8, message: &mut 
         ("directory", "Catalog"),
     ];
     ui.horizontal(|ui| {
-        ui.menu_button(tl!("Create"), |ui| {
-            for (k, label) in TYPES {
-                if ui.button(tl!(label)).clicked() {
-                    run(app, "mailings.start", json!({"kind": k}));
+        ui.menu_button(
+            tl!("Create"),
+            crate::rtl::inside(|ui| {
+                for (k, label) in TYPES {
+                    if ui.button(tl!(label)).clicked() {
+                        run(app, "mailings.start", json!({"kind": k}));
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                if ui.button(tl!("Restore to Normal Word Document")).clicked() {
+                    run(app, "mailings.start", json!({"kind": "normal"}));
                     ui.close();
                 }
-            }
-            ui.separator();
-            if ui.button(tl!("Restore to Normal Word Document")).clicked() {
-                run(app, "mailings.start", json!({"kind": "normal"}));
-                ui.close();
-            }
-        });
+            }),
+        );
         let shown = TYPES.iter().find(|(k, _)| *k == kind).map_or(tl!("Normal Word Document"), |(_, l)| tl!(l));
         ui.label(crate::i18n::fmt(tl!("Merge type: {type}"), &[("type", shown)]));
     });
     ui.add_space(4.0);
     heading(ui, "2. Data source");
     ui.horizontal(|ui| {
-        ui.menu_button(tl!("Get Data"), |ui| {
-            if ui.button(tl!("Create Data Source…")).clicked() {
-                open = Some(("mailings.newList", json!({})));
-                ui.close();
-            }
-            if ui.button(tl!("Open Data Source…")).clicked() {
-                *picking = 2;
-                let _ = app.ask_file(FileDialogRequest::Open { purpose: "recipients".into(), dir: None }, AfterPick::ForDialog);
-                ui.close();
-            }
-        });
+        ui.menu_button(
+            tl!("Get Data"),
+            crate::rtl::inside(|ui| {
+                if ui.button(tl!("Create Data Source…")).clicked() {
+                    open = Some(("mailings.newList", json!({})));
+                    ui.close();
+                }
+                if ui.button(tl!("Open Data Source…")).clicked() {
+                    *picking = 2;
+                    let _ = app.ask_file(FileDialogRequest::Open { purpose: "recipients".into(), dir: None }, AfterPick::ForDialog);
+                    ui.close();
+                }
+            }),
+        );
         let has_list = !app.session.merge.headers.is_empty();
         if ui.add_enabled(has_list, egui::Button::new(tl!("Edit…"))).clicked() {
             open = Some(("mailings.editRecipients", json!({})));
@@ -863,7 +881,7 @@ fn merge_helper(app: &mut WordApp, ui: &mut Ui, picking: &mut u8, message: &mut 
     }
     ui.add_space(8.0);
     let mut done = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
         done |= ui.button(tl!("Close")).clicked();
     });
     done
@@ -908,7 +926,7 @@ fn header_source(
             *selected = Some(fields.len() - 1);
         }
     });
-    ui.horizontal_top(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_min_width(200.0);
             egui::ScrollArea::vertical().id_salt("header_fields").max_height(180.0).show(ui, |ui| {
@@ -919,7 +937,7 @@ fn header_source(
                 }
             });
         });
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             let sel = selected.filter(|i| *i < fields.len());
             if ui.add_enabled(sel.is_some(), egui::Button::new(tl!("Remove Field Name"))).clicked()
                 && let Some(i) = sel

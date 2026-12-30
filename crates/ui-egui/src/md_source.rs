@@ -12,7 +12,7 @@ const APPLY_EVERY_MS: f64 = 5000.0;
 
 /// The text field: a new one each visit, so its typing history starts afresh.
 pub(crate) fn field_id(app: &WordApp) -> Id {
-    Id::new(("md-source", app.md_source_visit))
+    Id::unique(("md-source", app.md_source_visit))
 }
 
 /// The byte offset of character `index` of `text`.
@@ -75,7 +75,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     .show(ui)
             })
             .inner;
-        out.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, tl!("Markdown Source")));
+        out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Markdown Source")));
         if place && let Some(range) = out.cursor_range {
             let caret = out.galley.pos_from_cursor(range.primary).translate(out.galley_pos.to_vec2());
             ui.scroll_to_rect(caret, Some(egui::Align::Center));

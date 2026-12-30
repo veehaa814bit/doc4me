@@ -29,19 +29,22 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut open = true;
     let mut ok = false;
     egui::Window::new(tl!("Font not installed"))
-        .id(egui::Id::new("font-notice"))
+        .id(egui::Id::unique("font-notice"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 140.0))
-        .show(ctx, |ui| {
-            ui.set_max_width(380.0);
-            ui.label(msg);
-            ui.add_space(6.0);
-            if ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
-                ok = true;
-            }
-        });
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                ui.set_max_width(380.0);
+                ui.label(msg);
+                ui.add_space(6.0);
+                if ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
+                    ok = true;
+                }
+            }),
+        );
     if ok || !open {
         app.font_notice = None;
     }

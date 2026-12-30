@@ -413,8 +413,11 @@ impl<'a> View<'a> {
                 let r = rect(n)?;
                 let beside = texts
                     .iter()
-                    .filter(|(_, t)| t.right() <= r.left() + 1.0 && t.center().y > r.top() && t.center().y < r.bottom())
-                    .max_by(|a, b| a.1.right().total_cmp(&b.1.right()));
+                    .filter(|(_, t)| t.center().y > r.top() && t.center().y < r.bottom())
+                    .map(|n| (n, if crate::rtl::on() { n.1.left() - r.right() } else { r.left() - n.1.right() }))
+                    .filter(|(_, gap)| *gap >= -1.0)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(n, _)| n);
                 let above = || {
                     texts
                         .iter()
@@ -456,6 +459,7 @@ fn is_field(n: &Node) -> bool {
     matches!(
         n.role(),
         Role::TextInput
+            | Role::PasswordInput
             | Role::MultilineTextInput
             | Role::CheckBox
             | Role::RadioButton
@@ -602,7 +606,7 @@ pub(crate) fn inspect_dialog(app: &WordApp, params: &Value) -> Result<Value, Str
     let buttons: Vec<Value> = nodes
         .iter()
         .filter_map(|id| Some((id, v.node(*id)?)))
-        .filter(|(_, n)| n.role() == Role::Button && n.toggled().is_none())
+        .filter(|(_, n)| matches!(n.role(), Role::Button | Role::DisclosureTriangle) && n.toggled().is_none())
         .filter_map(|(id, n)| Some(json!({"name": v.name(*id)?, "id": id.0, "enabled": !n.is_disabled()})))
         .collect();
     Ok(json!({"dialog": dialog, "fields": fields, "buttons": buttons}))
@@ -636,7 +640,7 @@ fn accepts(name: &str, n: &Node, value: &Value) -> Result<(), String> {
         match n.role() {
             Role::SpinButton | Role::Slider => value.as_f64().is_some_and(f64::is_finite),
             Role::ComboBox => value.is_string(),
-            Role::TextInput | Role::MultilineTextInput => value.is_string() || value.is_number(),
+            Role::TextInput | Role::PasswordInput | Role::MultilineTextInput => value.is_string() || value.is_number(),
             _ => false,
         }
     };
@@ -645,7 +649,7 @@ fn accepts(name: &str, n: &Node, value: &Value) -> Result<(), String> {
         _ if n.toggled().is_some() => "true or false",
         Role::SpinButton | Role::Slider => "a number",
         Role::ComboBox => "the name of one of its choices",
-        Role::TextInput | Role::MultilineTextInput => "text or a number",
+        Role::TextInput | Role::PasswordInput | Role::MultilineTextInput => "text or a number",
         _ => return Err(format!("`{name}` can't be set: click it (ui.click with its id)")),
     };
     if ok { Ok(()) } else { Err(format!("`{name}` takes {wanted}")) }
@@ -886,7 +890,15 @@ fn set_field(
 fn is_choice(n: &Node) -> bool {
     matches!(
         n.role(),
-        Role::Button | Role::MenuItem | Role::MenuItemRadio | Role::ListBoxOption | Role::RadioButton | Role::CheckBox | Role::Unknown | Role::Label
+        Role::Button
+            | Role::DisclosureTriangle
+            | Role::MenuItem
+            | Role::MenuItemRadio
+            | Role::ListBoxOption
+            | Role::RadioButton
+            | Role::CheckBox
+            | Role::Unknown
+            | Role::Label
     )
 }
 

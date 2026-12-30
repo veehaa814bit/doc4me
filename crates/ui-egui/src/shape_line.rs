@@ -138,7 +138,7 @@ pub(crate) fn section(app: &mut WordApp, ui: &mut Ui) {
     if line.on == Some(false) {
         return;
     }
-    egui::Grid::new("shape_line").num_columns(2).show(ui, |ui| {
+    crate::rtl::Grid::new("shape_line").num_columns(2).show(ui, |ui| {
         let points = crate::options::suffix(doc4me_geom::Unit::Points);
         if let Some(width) = number(app, ui, "Line width", line.width, 0.25..=72.0, &points) {
             outline(app, json!({"width": width}));
@@ -151,7 +151,8 @@ pub(crate) fn section(app: &mut WordApp, ui: &mut Ui) {
         }
         let name = ui.label(tl!("Dash type"));
         let items: Vec<Item<&str>> = DASHES.iter().map(|(label, dash, look)| Item::new(*dash, Some(*look), tl!(*label))).collect();
-        let (field, picked) = crate::line_looks::combo(ui, egui::Id::new("shape_line_dash"), 150.0, line.dash.as_ref().and_then(dash_name), &items);
+        let (field, picked) =
+            crate::line_looks::combo(ui, egui::Id::unique("shape_line_dash"), 150.0, line.dash.as_ref().and_then(dash_name), &items);
         crate::widgets::name_field(&field.labelled_by(name.id), tl!("Dash type"));
         ui.end_row();
         if let Some(dash) = picked {
@@ -159,13 +160,16 @@ pub(crate) fn section(app: &mut WordApp, ui: &mut Ui) {
         }
         let name = ui.label(tl!("Cap type"));
         let now = CAPS.iter().find(|c| line.cap == Some(LineCap::from_ooxml(c.1)));
-        let field = egui::ComboBox::from_id_salt("shape_line_cap").width(150.0).selected_text(now.map_or("", |c| tl!(c.0))).show_ui(ui, |ui| {
-            for (label, cap) in CAPS {
-                if ui.pick_label(now.is_some_and(|c| c.1 == cap), tl!(label)).clicked() {
-                    outline(app, json!({"cap": cap}));
+        let field = egui::ComboBox::from_id_salt("shape_line_cap").width(150.0).selected_text(now.map_or("", |c| tl!(c.0))).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (label, cap) in CAPS {
+                    if ui.pick_label(now.is_some_and(|c| c.1 == cap), tl!(label)).clicked() {
+                        outline(app, json!({"cap": cap}));
+                    }
                 }
-            }
-        });
+            }),
+        );
         crate::widgets::name_field(&field.response.labelled_by(name.id), tl!("Cap type"));
         ui.end_row();
     });

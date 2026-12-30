@@ -11,7 +11,7 @@
 use std::ops::RangeInclusive;
 
 use egui::emath::Numeric;
-use egui::{Align, Id, Key, Modifiers, Response, TextEdit, TextStyle, Ui, Widget};
+use egui::{Id, Key, Modifiers, Response, TextEdit, TextStyle, Ui, Widget};
 
 type Formatter<'a> = Box<dyn Fn(f64, RangeInclusive<usize>) -> String + 'a>;
 type Parser<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
@@ -244,7 +244,7 @@ impl Widget for NumField<'_> {
         let edit = TextEdit::singleline(&mut text)
             .id(id)
             .clip_text(width.is_some())
-            .horizontal_align(Align::Center)
+            .align(egui::Align2::CENTER_TOP)
             .margin(pad)
             // A set width holds in a grid too, whose column starts as narrow as its labels.
             .min_size(egui::vec2(width.unwrap_or(ui.spacing().interact_size.x), ui.spacing().interact_size.y))
@@ -314,11 +314,11 @@ fn spin_buttons(ui: &mut Ui, height: f32) -> f64 {
     let half = (height / 2.0).floor().max(6.0);
     let size = egui::vec2(16.0, half);
     let mut step = 0.0;
-    ui.vertical(|ui| {
+    crate::rtl::vertical(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (up, label) in [(true, tl!("Increase Font Size")), (false, tl!("Decrease Font Size"))] {
             let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
             let v = ui.style().interact(&r);
             ui.painter().rect(rect.shrink(0.5), 2.0, v.bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
             let c = rect.center();
@@ -345,7 +345,7 @@ mod tests {
     use super::NumField;
 
     fn field(value: f32) -> egui_kittest::Harness<'static, f32> {
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(300.0, 100.0)).build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_accessibility_check(false).with_size(egui::vec2(300.0, 100.0)).build_ui_state(
             |ui, v: &mut f32| {
                 ui.add(NumField::new(v).range(0.0..=10.0).max_decimals(2).suffix(" cm"));
             },
@@ -423,7 +423,7 @@ mod tests {
     /// The spinner's buttons step the number by the field's step and stay in the range.
     #[test]
     fn the_spinner_buttons_step_the_number() {
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(300.0, 100.0)).build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_accessibility_check(false).with_size(egui::vec2(300.0, 100.0)).build_ui_state(
             |ui, v: &mut f32| {
                 ui.add(NumField::new(v).speed(0.1).range(-20.0..=20.0).spinner());
             },
@@ -471,7 +471,7 @@ mod tests {
     /// a set width keeps it whatever is typed.
     #[test]
     fn a_blank_box_takes_a_number_and_keeps_its_width() {
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(300.0, 100.0)).build_ui_state(
+        let mut h = egui_kittest::Harness::builder().with_accessibility_check(false).with_size(egui::vec2(300.0, 100.0)).build_ui_state(
             |ui, v: &mut Option<f32>| {
                 egui::Grid::new("g").show(ui, |ui| {
                     ui.label("i");

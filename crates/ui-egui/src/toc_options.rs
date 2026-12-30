@@ -36,18 +36,21 @@ pub fn show(app: &mut WordApp, ctx: &Context) {
     }
     let mut action = None;
     egui::Window::new(crate::tl!("Table of Contents"))
-        .id(egui::Id::new("toc_options_button"))
+        .id(egui::Id::unique("toc_options_button"))
         .collapsible(false)
         .resizable(false)
         .open(&mut app.ui.toc_options_open)
-        .show(ctx, |ui| {
-            if ui.button(crate::tl!("Update Table")).clicked() {
-                action = Some("references.updateToc");
-            }
-            if ui.button(crate::tl!("Remove Table of Contents")).clicked() {
-                action = Some("references.removeToc");
-            }
-        });
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                if ui.button(crate::tl!("Update Table")).clicked() {
+                    action = Some("references.updateToc");
+                }
+                if ui.button(crate::tl!("Remove Table of Contents")).clicked() {
+                    action = Some("references.removeToc");
+                }
+            }),
+        );
     if let Some(id) = action {
         app.ui.toc_options_open = false;
         let _ = app.run(id, json!({}));

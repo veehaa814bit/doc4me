@@ -155,9 +155,8 @@ key-row presence against the union of every `*.tsv` in the i18n directory; it do
 values differ from English, are accurate, or have native-speaker review. The catalogs added in
 November 2026 (Arabic, Persian, Urdu, Pashto, Hebrew and the Indic languages among them) and the
 earlier Igbo, Setswana, Wolof and Yoruba catalogs are AI-generated drafts that require
-native-speaker review. The 19 right-to-left and Indic languages are listed in `IMPERFECT_RENDERING`:
-the interface doesn't yet shape joined scripts or lay out right-to-left text, so choosing one shows
-a warning first and Automatic never picks one.
+native-speaker review. In the five right-to-left languages
+the window is laid out from the right.
 See [localization-parity.md](docs/localization-parity.md) for the catalog audit.
 
 The table lists the twelve key languages plus Thai, which is tracked separately for its proofing and font work.

@@ -27,7 +27,13 @@ fn click(h: &mut Window, at: Pos2, times: usize) {
 }
 
 fn wheel(h: &mut Window, y: f32, modifiers: Modifiers) {
-    h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: vec2(0.0, y), phase: egui::TouchPhase::Move, modifiers });
+    h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
+        unit: egui::MouseWheelUnit::Line,
+        delta: vec2(0.0, y),
+        phase: egui::TouchPhase::Move,
+        modifiers,
+    });
 }
 
 fn centred(h: &mut Window, page: usize, x: f32, y: f32) -> Pos2 {

@@ -2,7 +2,7 @@
 //! with the most-used formatting controls. It mirrors Word's trigger (selection, not caret),
 //! position (above, clamped to the viewport, flipping below when tight) and dismissal rules.
 
-use egui::{Align, CornerRadius, Layout, Order, Rect, Sense, Vec2, pos2};
+use egui::{Align, CornerRadius, Order, Rect, Sense, Vec2, pos2};
 use serde_json::{Value, json};
 
 use crate::theme::Tokens;
@@ -76,7 +76,7 @@ pub(crate) fn visible_anchor(rects: impl IntoIterator<Item = Rect>, clip: Rect, 
 /// Where the bar and the controls in it were drawn last frame (`[bar, controls]`), kept in the
 /// context's memory under this id so tests can check that no control spills out of the bar.
 pub fn shown_id() -> egui::Id {
-    egui::Id::new("wc_mini_toolbar").with("shown")
+    egui::Id::unique("wc_mini_toolbar").with("shown")
 }
 
 /// Whether the bar may be shown for the current app state.
@@ -209,7 +209,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Option<Rect>, vie
     // pinned to the selection, so moving it would lose the association.
     // Draw the bar pinned above the selection. egui stops a click at the topmost widget, so a
     // click on the bar never reaches the document underneath.
-    let _area = egui::Area::new(egui::Id::new("wc_mini_toolbar")).order(Order::Middle).interactable(true).fixed_pos(bar.min);
+    let _area = egui::Area::new(egui::Id::unique("wc_mini_toolbar")).order(Order::Middle).interactable(true).fixed_pos(bar.min);
     _area.show(ctx, |ui| {
         ui.set_clip_rect(bar);
         let painter = ui.painter();
@@ -217,7 +217,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Option<Rect>, vie
         painter.rect_filled(bar, CornerRadius::same(6), t.menu);
         painter.rect_stroke(bar, CornerRadius::same(6), egui::Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         let inner = bar.shrink2(Vec2::new(PAD_X, PAD_Y));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(crate::rtl::column()));
         child.spacing_mut().item_spacing = Vec2::new(SPACING, ROW_GAP);
         content(app, &mut child, &t);
         let used = child.min_rect();
@@ -266,7 +266,7 @@ fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
         preview(app, id, Some(&resp), over.then(|| (id, json!({}))));
     };
     let row = |ui: &mut egui::Ui, app: &mut WordApp, add: &dyn Fn(&mut egui::Ui, &mut WordApp)| {
-        ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), ROW_H), Layout::left_to_right(Align::Center), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), ROW_H), crate::rtl::along(ui, Align::Center), |ui| {
             ui.set_min_height(ROW_H);
             add(ui, app);
         });
@@ -352,7 +352,7 @@ fn sep(ui: &mut egui::Ui, t: &Tokens) {
 
 /// Highlight colour grid, matching the ribbon's.
 fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
-    egui::Grid::new("mini_hl").spacing(Vec2::new(3.0, 3.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("mini_hl").spacing(Vec2::new(3.0, 3.0)).show(ui, |ui| {
         for (i, h) in doc4me_doc::props::Highlight::ALL.iter().enumerate().skip(1) {
             let Some(c) = h.rgb() else { continue };
             let (r, resp) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());
@@ -671,7 +671,7 @@ mod tests {
         let mut h = bar_over("The quick brown fox", "brown");
         for (combo, id, dy) in [("font", "format.font", 80.0), ("size", "format.size", 60.0)] {
             // The box's arrow is at the right end of its field.
-            let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("combo_rect", combo)))).expect("the box is drawn");
+            let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::unique(("combo_rect", combo)))).expect("the box is drawn");
             let arrow = pos2(field.max.x + 8.0, field.center().y);
             click(&mut h, arrow);
             point(&mut h, arrow + Vec2::new(-24.0, dy));
@@ -685,7 +685,7 @@ mod tests {
         }
         // With nothing selected they are for what is typed next: the page stays as it is.
         h.state_mut().run("caret.docStart", json!({})).unwrap();
-        let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("combo_rect", "size")))).unwrap();
+        let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::unique(("combo_rect", "size")))).unwrap();
         let arrow = pos2(field.max.x + 8.0, field.center().y);
         click(&mut h, arrow);
         point(&mut h, arrow + Vec2::new(-24.0, 60.0));

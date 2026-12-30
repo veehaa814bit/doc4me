@@ -184,7 +184,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui) -> bool {
         }
     }
 
-    let resp = ui.interact(bar, ui.id().with("documents_bar"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+    let resp = ui.interact(bar, ui.scope_id().with("documents_bar"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
     let t = crate::theme::Tokens::get(ui.ctx());
     ui.painter().rect_filled(bar, 0.0, if resp.hovered() || resp.dragged() { t.accent } else { t.border });
     if let Some(b) = app.beside.as_mut() {
@@ -236,14 +236,14 @@ fn header(app: &WordApp, ui: &mut Ui, rect: Rect, doc: u64, active: bool) -> Opt
     }
     let mut out = None;
     ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 2.0))).id_salt(("document_title", doc)), |ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             let close = ui.add(egui::Button::new("×").frame(false).small());
-            close.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Close")));
+            close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Close")));
             if close.on_hover_text(tl!("Close")).clicked() {
                 out = Some(Head::Close);
             }
             let rest = ui.available_size();
-            ui.allocate_ui_with_layout(rest, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(rest, crate::rtl::along(ui, egui::Align::Center), |ui| {
                 let text = egui::RichText::new(&name);
                 let text = if active { text.strong() } else { text };
                 if ui.add(egui::Label::new(text).truncate().selectable(false).sense(Sense::click())).clicked() && !active {

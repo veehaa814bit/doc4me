@@ -4766,3 +4766,4 @@ spacing	Normal	Обычный
 	For the next print job only.	Только для следующего задания печати.
 	Use the printer's own settings	Использовать настройки принтера
 	whole cells can't be moved this way; use Cut or Copy, then Paste	Целые ячейки нельзя переместить этим способом: вырежьте или скопируйте их, затем вставьте
+	Item {n}	Пункт {n}

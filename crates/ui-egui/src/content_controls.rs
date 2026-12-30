@@ -156,10 +156,11 @@ pub fn paint(app: &mut WordApp, painter: &egui::Painter, t: &Tokens, layout: &Do
 /// moves the caret nor starts a selection, though text may stand under it.
 pub fn list_button(app: &mut WordApp, ui: &Ui) {
     let Some((rect, at)) = app.controls.button.clone() else { return };
-    let button = ui.interact(rect, ui.id().with("content_control_list"), egui::Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Default);
+    let button =
+        ui.interact(rect, ui.scope_id().with("content_control_list"), egui::Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Default);
     let dates = app.session.doc.control_at(&at).is_some_and(|r| matches!(r.control.kind, ControlKind::Date { .. }));
     let name = if dates { tl!("Choose date") } else { tl!("Choose item") };
-    button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let open = app.controls.open();
     ui.ctx().accesskit_node_builder(button.id, |n| n.set_expanded(open));
     if button.clicked() {
@@ -295,7 +296,7 @@ pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let at_json = serde_json::to_value(&at).unwrap_or_default();
     let mut close = false;
-    let area = egui::Area::new(egui::Id::new("content_control_popup"))
+    let area = egui::Area::new(egui::Id::unique("content_control_popup"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos2(anchor.max.x - 180.0, anchor.max.y + 2.0));
     let shown = area.show(ctx, |ui| {
@@ -401,7 +402,7 @@ fn calendar(ui: &mut Ui, t: &Tokens, month: &mut (i64, u32), set: Option<(i64, u
     // 1970-01-01 was a Thursday: Monday-first column of the 1st.
     let lead = (first + 3).rem_euclid(7) as u32;
     let days = doc4me_engine::cmd::controls::days_in_month(y, m);
-    egui::Grid::new("cc_calendar").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("cc_calendar").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
         for cell in 0..(lead + days) {
             if cell < lead {
                 ui.label("");

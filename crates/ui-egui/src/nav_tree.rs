@@ -152,16 +152,18 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui) {
             ui.memory_mut(|m| m.set_focus_lock_filter(row.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
             let (left, right) =
                 ui.input_mut(|input| (input.consume_key(Modifiers::NONE, Key::ArrowLeft), input.consume_key(Modifiers::NONE, Key::ArrowRight)));
+            // In a mirrored window what is under a heading is to its left.
+            let (left, right) = if crate::rtl::on() { (right, left) } else { (left, right) };
             if (left && group == Some(true)) || (right && group == Some(false)) {
                 act = Some(Act::Fold(i, left));
             }
         }
-        row.context_menu(|ui| {
+        row.context_menu(crate::rtl::inside(|ui| {
             if let Some(chosen) = menu(ui, i, group, tree, heading.path.0.len() == 1) {
                 act = Some(chosen);
                 ui.close();
             }
-        });
+        }));
     }
     if let Some(act) = act {
         run(app, &items, act);
@@ -266,14 +268,19 @@ pub(crate) fn row(ui: &mut Ui, level: u8, text: &str, selected: bool, group: Opt
                 let icon = triangle.clone().with_new_rect(egui::Rect::from_center_size(triangle.rect.center(), egui::Vec2::splat(12.0)));
                 egui::collapsing_header::paint_default_icon(ui, if open { 1.0 } else { 0.0 }, &icon);
                 let what = if open { tl!("Collapse") } else { tl!("Expand") };
-                triangle.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{what} {text}")));
+                triangle.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{what} {text}")));
                 toggled = triangle.on_hover_text(what).clicked();
             }
             Some(None) => ui.add_space(TRIANGLE),
             None => {}
         }
         let label = egui::RichText::new(text).font(if level == 0 { semibold(12.5) } else { regular(12.5) });
-        let button = egui::Button::selectable(selected, (label, egui::Atom::grow())).truncate();
+        let button = if crate::rtl::on() {
+            egui::Button::selectable(selected, (egui::Atom::grow(), label))
+        } else {
+            egui::Button::selectable(selected, (label, egui::Atom::grow()))
+        };
+        let button = button.truncate();
         let row = ui.add_sized(vec2(ui.available_width(), height), button).on_hover_text(text);
         ui.ctx().accesskit_node_builder(row.id, |node| {
             node.set_level(usize::from(level) + 1);

@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn the_candidate_window_sits_at_the_caret_in_the_composition() {
         let mut h = window(WordApp::new(doc4me_engine::Session::new(Document::new()), Default::default()));
-        let place = |h: &H| h.output().platform_output.ime.map(|i| i.cursor_rect.min.x).expect("an editor is reported");
+        let place = |h: &H| h.output().platform_output.ime.as_ref().map(|i| i.cursor_rect.min.x).expect("an editor is reported");
         compose(&mut h, "Hamburg", 0);
         let first = place(&h);
         compose(&mut h, "Hamburg", 4);

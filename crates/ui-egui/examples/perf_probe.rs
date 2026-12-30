@@ -104,6 +104,7 @@ fn main() {
         for _ in 0..n {
             h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(720.0, 500.0)));
             h.input_mut().events.push(egui::Event::MouseWheel {
+                source: egui::MouseWheelSource::Unknown,
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, dy),
                 phase: egui::TouchPhase::Move,

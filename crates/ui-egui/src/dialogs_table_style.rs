@@ -340,27 +340,33 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut Ui, f: &mut TableStyleForm) -> bo
         .collect();
     let base_name = styles.iter().find(|(i, _)| *i == f.based_on).map_or_else(|| f.based_on.clone(), |(_, n)| n.clone());
     let mut rebased = false;
-    egui::Grid::new("tstyle").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tstyle").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Name:"));
         ui.add(crate::widgets::text_line(&mut f.name));
         ui.end_row();
         ui.label(tl!("Style based on:"));
-        egui::ComboBox::from_id_salt("tstyle_base").width(200.0).selected_text(base_name).show_ui(ui, |ui| {
-            for (sid, sname) in &styles {
-                if ui.pick_label(*sid == f.based_on, sname).clicked() && *sid != f.based_on {
-                    f.based_on = sid.clone();
-                    rebased = true;
+        egui::ComboBox::from_id_salt("tstyle_base").width(200.0).selected_text(base_name).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (sid, sname) in &styles {
+                    if ui.pick_label(*sid == f.based_on, sname).clicked() && *sid != f.based_on {
+                        f.based_on = sid.clone();
+                        rebased = true;
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Apply formatting to:"));
         let shown = PARTS.get(f.region).map_or("Whole Table", |(_, n)| n);
-        egui::ComboBox::from_id_salt("tstyle_region").width(200.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
-            for (i, (_, n)) in PARTS.iter().enumerate() {
-                ui.pick_value(&mut f.region, i, tl!(n));
-            }
-        });
+        egui::ComboBox::from_id_salt("tstyle_region").width(200.0).selected_text(tl!(shown)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (i, (_, n)) in PARTS.iter().enumerate() {
+                    ui.pick_value(&mut f.region, i, tl!(n));
+                }
+            }),
+        );
         ui.end_row();
     });
     if rebased && f.id.is_none() {
@@ -396,7 +402,7 @@ fn part_fields(app: &mut WordApp, ui: &mut Ui, r: &mut TableRegion, pen: &mut Bo
     let fams = app.previews.families();
     let prev = app.previews.font_preview_fn();
     let sizes: Vec<String> = doc4me_engine::cmd::format::SIZES.iter().map(|s| s.to_string()).collect();
-    egui::Grid::new("tstyle_fields").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tstyle_fields").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Font:"));
         let shown = app.previews.font_shown(&r.font);
         if let Some(pick) = crate::widgets::font_combo(ui, "tstyle_font", 190.0, &shown, &fams, Some(&*prev)) {
@@ -428,16 +434,22 @@ fn part_fields(app: &mut WordApp, ui: &mut Ui, r: &mut TableRegion, pen: &mut Bo
         ui.label(tl!("Borders"));
         ui.horizontal(|ui| {
             let line = LINE_STYLES.iter().find(|(s, _)| *s == pen.style).map_or("Single", |(_, n)| n);
-            egui::ComboBox::from_id_salt("tstyle_line").width(90.0).selected_text(tl!(line)).show_ui(ui, |ui| {
-                for (s, n) in LINE_STYLES {
-                    ui.pick_value(&mut pen.style, s, tl!(n));
-                }
-            });
-            egui::ComboBox::from_id_salt("tstyle_width").width(64.0).selected_text(width_text(pen.width)).show_ui(ui, |ui| {
-                for w in WIDTHS {
-                    ui.pick_value(&mut pen.width, w, width_text(w));
-                }
-            });
+            egui::ComboBox::from_id_salt("tstyle_line").width(90.0).selected_text(tl!(line)).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (s, n) in LINE_STYLES {
+                        ui.pick_value(&mut pen.style, s, tl!(n));
+                    }
+                }),
+            );
+            egui::ComboBox::from_id_salt("tstyle_width").width(64.0).selected_text(width_text(pen.width)).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for w in WIDTHS {
+                        ui.pick_value(&mut pen.width, w, width_text(w));
+                    }
+                }),
+            );
         });
         ui.end_row();
         ui.label("");
@@ -467,9 +479,10 @@ fn width_text(w: f32) -> String {
 
 /// One choice of the border menu: a square showing the edges it draws, then its name.
 fn edge_item(ui: &mut Ui, label: &str, edges: &str, on: bool) -> egui::Response {
-    let resp = ui.add(egui::Button::selectable(on, format!("      {label}")).stroke(Stroke::NONE));
+    let resp =
+        ui.add(egui::Button::selectable(on, if crate::rtl::on() { format!("{label}      ") } else { format!("      {label}") }).stroke(Stroke::NONE));
     let t = Tokens::get(ui.ctx());
-    let r = Rect::from_center_size(pos2(resp.rect.left() + 14.0, resp.rect.center().y), vec2(12.0, 12.0));
+    let r = crate::rtl::flip(resp.rect, Rect::from_center_size(pos2(resp.rect.left() + 14.0, resp.rect.center().y), vec2(12.0, 12.0)));
     let c = r.center();
     for (e, seg) in [
         ("top", [r.left_top(), r.right_top()]),
@@ -497,7 +510,7 @@ fn edge_item(ui: &mut Ui, label: &str, edges: &str, on: bool) -> egui::Response 
 /// The nine cell alignments; clicking the one that is set makes it the lower parts' again.
 fn alignment(ui: &mut Ui, align: &mut String) {
     let t = Tokens::get(ui.ctx());
-    egui::Grid::new("tstyle_align").num_columns(3).spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("tstyle_align").num_columns(3).spacing(vec2(2.0, 2.0)).show(ui, |ui| {
         for (i, ((name, v, h), label)) in CELL_ALIGNS.iter().zip(ALIGN_LABELS).enumerate() {
             let on = align == name;
             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 18.0), Sense::click());
@@ -523,7 +536,7 @@ fn alignment(ui: &mut Ui, align: &mut String) {
                 let y = y + k as f32 * 5.0;
                 ui.painter().line_segment([pos2(x, y), pos2(x + w, y)], Stroke::new(1.3, t.icon));
             }
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tl!(label)));
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tl!(label)));
             if resp.on_hover_text(tl!(label)).clicked() {
                 *align = if on { String::new() } else { name.to_string() };
             }

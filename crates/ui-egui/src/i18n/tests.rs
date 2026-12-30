@@ -474,16 +474,14 @@ fn cjk_catalogs_are_covered_by_the_embedded_interface_faces() {
     }
 }
 
-/// Languages the interface draws only imperfectly (shaping, right-to-left) are never chosen by
-/// "Automatic": a system that prefers Hindi, then English, gets English until Hindi is picked by hand.
+/// "Automatic" takes the first of the system's languages there is, right-to-left and Indic ones too.
 #[test]
-fn automatic_passes_over_languages_drawn_imperfectly() {
-    let hi = lang("hi");
-    assert!(hi.renders_imperfectly() && !lang("ko").renders_imperfectly() && !Lang::EN.renders_imperfectly());
-    assert_eq!(lang_from_tag("hi-IN"), Some(hi), "the catalog is found by its tag");
-    assert_eq!(first_supported(["hi-IN", "en-US"]), Some(Lang::EN));
-    assert_eq!(first_supported(["mr-IN", "ne-NP"]), None);
-    assert_eq!(Lang::from_pref("hi"), hi, "picked by hand, it is used");
+fn automatic_takes_right_to_left_and_indic_languages() {
+    let ar = lang("ar");
+    assert!(ar.right_to_left() && !lang("hi").right_to_left() && !Lang::EN.right_to_left());
+    assert_eq!(first_supported(["ar-EG", "en-US"]), Some(ar));
+    assert_eq!(first_supported(["he-IL", "fa-IR"]), Some(lang("he")));
+    assert_eq!(first_supported(["hi-IN", "en-US"]), Some(lang("hi")));
 }
 
 #[test]

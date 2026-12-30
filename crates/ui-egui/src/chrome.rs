@@ -20,7 +20,7 @@ fn qat_button(ui: &mut Ui, app: &mut WordApp, icon: &str, tip: &str, id: &str, e
     }
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tip));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
     let sc = crate::widgets::shortcut_text(app, id);
     let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
@@ -81,10 +81,10 @@ fn quick_access(ui: &mut Ui, app: &mut WordApp) {
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "more", t.icon, t.accent);
     crate::widgets::name_button(&resp, tl!("Customize Quick Access Toolbar"));
     let resp = resp.on_hover_text(tl!("Customize Quick Access Toolbar"));
-    egui::Popup::menu(&resp).show(|ui| {
+    egui::Popup::menu(&resp).show(crate::rtl::inside(|ui| {
         ui.set_min_width(220.0);
         qat_menu(ui, app);
-    });
+    }));
 }
 
 /// Row `i` in the Undo list (zero is the newest action).
@@ -93,7 +93,7 @@ fn undo_list_row_id(i: usize) -> egui::Id {
 }
 
 fn undo_list_button_id() -> egui::Id {
-    egui::Id::new("qat_undo_list")
+    egui::Id::unique("qat_undo_list")
 }
 
 fn undo_list_rows(app: &WordApp) -> Vec<String> {
@@ -122,9 +122,9 @@ fn undo_list_button(ui: &mut Ui, app: &mut WordApp, enabled: bool) {
     let d = pos2(c.x + 2.5, c.y - 1.0);
     ui.painter().line_segment([a, b], Stroke::new(1.2, color));
     ui.painter().line_segment([b, d], Stroke::new(1.2, color));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tl!("Undo History")));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tl!("Undo History")));
     let resp = resp.on_hover_text(tl!("Undo History"));
-    egui::Popup::menu(&resp).show(|ui| undo_list(ui, app));
+    egui::Popup::menu(&resp).show(crate::rtl::inside(|ui| undo_list(ui, app)));
 }
 
 /// Hover highlights the chosen action and every newer one; clicking undoes them together.
@@ -141,7 +141,7 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
             .map(|i| {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                 let resp = ui.interact(r, undo_list_row_id(i), Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, rows.get(i).map_or("", String::as_str)));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, rows.get(i).map_or("", String::as_str)));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_role(egui::accesskit::Role::ListBoxOption));
                 if resp.hovered() {
                     hovered = Some(i);
@@ -156,7 +156,13 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
             if hovered.is_some_and(|h| i <= h) {
                 ui.painter().rect_filled(*r, 0.0, t.selection);
             }
-            ui.painter_at(r.shrink2(vec2(6.0, 0.0))).text(pos2(r.min.x + 6.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.0), t.text);
+            ui.painter_at(r.shrink2(vec2(6.0, 0.0))).text(
+                crate::rtl::flip_pos(*r, pos2(r.min.x + 6.0, r.center().y)),
+                crate::rtl::anchor(egui::Align2::LEFT_CENTER),
+                label,
+                regular(12.0),
+                t.text,
+            );
         }
     });
     ui.separator();
@@ -175,7 +181,7 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
 
 /// The Quick Access Toolbar's menu button (…), which opens [`qat_menu`].
 pub(crate) fn qat_menu_button_id() -> egui::Id {
-    egui::Id::new("qat_menu_button")
+    egui::Id::unique("qat_menu_button")
 }
 
 /// The Quick Access Toolbar's menu: common commands to show or hide, and More Commands…
@@ -249,7 +255,7 @@ fn title_switch(ui: &mut Ui, t: &Tokens, on: bool, blocked: bool) -> (Rect, egui
         (false, false) => (t.input, t.border_strong, t.text_dim),
     };
     ui.painter().rect(r, 8.0, fill, Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
-    let knob = if on { r.max.x - 8.0 } else { r.min.x + 8.0 };
+    let knob = if on != crate::rtl::on() { r.max.x - 8.0 } else { r.min.x + 8.0 };
     ui.painter().circle_filled(pos2(knob, r.center().y), 5.0, knob_fill);
     (r, resp)
 }
@@ -264,170 +270,182 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
     egui::Panel::top("title_bar")
         .exact_size(if mac { MAC_TITLE_BAR } else { 38.0 })
         .frame(egui::Frame::NONE.fill(t.title_bar).inner_margin(egui::Margin { left, right: 10, top: 0, bottom: 0 }))
-        .show(ui, |ui| {
-            crate::band_motifs::paint(ui.painter(), ui.clip_rect(), app.ui.band_motif, t.dark);
-            let full = ui.max_rect();
-            // Drag the window by the title bar (integrated title bar on macOS).
-            let drag = ui.interact(full, ui.id().with("title_drag"), Sense::click_and_drag());
-            crate::widgets::name_field(&drag, tl!("Title Bar"));
-            if drag.drag_started() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
-            }
-            if drag.double_clicked() {
-                let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
-            }
-            let mut qat_end = full.min.x;
-            let mut right_start = full.max.x;
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                // AutoSave switch: greyed out, with the reason as its tooltip, when AutoSave can't
-                // cover the document (#196, #176); clicking it then offers Save As where that helps.
-                let block = app.autosave_switch_block();
-                let on = app.autosaves();
-                let label = if block.is_some() { t.text_dim.gamma_multiply(0.6) } else { t.text_dim };
-                // The word beside the switch is part of it, as is AutoFormat's.
-                let words = |text: &str, color| egui::Label::new(egui::RichText::new(text).font(regular(11.5)).color(color)).sense(Sense::click());
-                let said = ui.add(words(tl!("AutoSave"), label));
-                let (r, resp) = title_switch(ui, &t, on, block.is_some());
-                let tip = block
-                    .as_ref()
-                    .map_or_else(|| tl!("AutoSave saves every change to the file (needs a saved document)").to_string(), |b| b.reason());
-                // Alt, Z, A: the switch's keytip.
-                if app.ui.keytips == crate::keytips::Phase::Tabs && "ZA".starts_with(app.ui.keytip_prefix.as_str()) {
-                    app.keytip_rects.push((r, "ZA".into()));
-                }
-                let on = app.autosaves();
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, tl!("AutoSave")));
-                if said.on_hover_text(&tip).clicked() | resp.on_hover_text(tip).clicked() {
-                    press_autosave(app);
-                }
-                // AutoFormat switch, beside AutoSave: typed Arabic digits become Thai digits.
-                ui.add_space(8.0);
-                let said = ui.add(words(crate::i18n::tc("titlebar", "AutoFormat"), t.text_dim));
-                let (r, resp) = title_switch(ui, &t, app.session.prefs.auto_thai_digits, false);
-                // Alt, Z, F: the switch's keytip.
-                if app.ui.keytips == crate::keytips::Phase::Tabs && "ZF".starts_with(app.ui.keytip_prefix.as_str()) {
-                    app.keytip_rects.push((r, "ZF".into()));
-                }
-                // Its tooltip names what it does in every interface language.
-                let tip = tl!("Convert to Thai Digits");
-                let on = app.session.prefs.auto_thai_digits;
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, tip));
-                if said.on_hover_text(tip).clicked() | resp.on_hover_text(tip).clicked() {
-                    press_autoformat(app);
-                }
-                ui.add_space(8.0);
-                if app.ui.quick_access_toolbar {
-                    quick_access(ui, app);
-                }
-                qat_end = ui.min_rect().max.x;
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Account / community.
-                    let (r, resp) = ui.allocate_exact_size(vec2(control_h, control_h), Sense::click());
-                    ui.painter().circle_filled(r.center(), control_h / 2.0 - 1.0, t.accent);
-                    let initials: String = app.session.user_initials().chars().take(2).collect();
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, initials, semibold(10.5), t.on_accent);
-                    crate::widgets::name_button(&resp, tl!("Account"));
-                    let resp = resp.on_hover_text(crate::i18n::fmt(tl!("{name}: set your name in File › Options"), &[("name", &app.session.author)]));
-                    egui::Popup::menu(&resp).show(|ui| {
-                        ui.label(tl!("Editing"));
-                        ui.separator();
-                        let view_only = app.session.view_only;
-                        let track = app.session.doc.settings.track_changes;
-                        if ui.pick_label(!view_only && !track, tl!("Editing — edit the document directly")).clicked() {
-                            let _ = app.run("review.viewOnly", json!({"value": false}));
-                            let _ = app.run("review.trackChanges", json!({"value": false}));
-                            ui.close();
-                        }
-                        if ui.pick_label(!view_only && track, tl!("Reviewing — edits become suggestions")).clicked() {
-                            let _ = app.run("review.viewOnly", json!({"value": false}));
-                            let _ = app.run("review.trackChanges", json!({"value": true}));
-                            ui.close();
-                        }
-                        if ui.pick_label(view_only, tl!("View only — no changes or suggestions")).clicked() {
-                            let _ = app.run("review.viewOnly", json!({"value": true}));
-                            ui.close();
-                        }
-                    });
-                    ui.add_space(8.0);
-                    // Search ("Tell me"): narrower where the window is, down to its icon alone.
-                    let room = ui.available_width() - 8.0;
-                    let search_w = if room < 90.0 { control_h } else { room.min(260.0) };
-                    let (r, resp) = ui.allocate_exact_size(vec2(search_w, control_h), Sense::click());
-                    ui.painter().rect(r, 6.0, if resp.hovered() { t.input } else { t.ribbon }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-                    icons::paint(
-                        ui.painter(),
-                        Rect::from_center_size(pos2(r.min.x + (search_w / 2.0).min(16.0), r.center().y), vec2(16.0, 16.0)),
-                        "search",
-                        t.text_dim,
-                        t.accent,
-                    );
-                    let ph = tl!("Search commands and help");
-                    crate::widgets::name_button(&resp, ph);
-                    let pfont = TypeRung::Control.regular();
-                    let ptrack = TypeRung::Control.tracking();
-                    paint_text(
-                        &ui.painter_at(r.shrink2(vec2(4.0, 0.0))),
-                        pos2(r.min.x + 30.0, r.center().y - TypeRung::Control.line_height() / 2.0),
-                        Align2::LEFT_TOP,
-                        ph,
-                        &pfont,
-                        ptrack,
-                        t.text_dim,
-                    );
-                    if resp.clicked() {
-                        let _ = app.run("ui.dialog", json!({"name": "commands"}));
-                    }
-                    right_start = ui.min_rect().min.x;
-                });
-            });
-            // Centred title.
-            let title = format!(
-                "{} — {}",
-                app.title_stem(),
-                if app.session.dirty {
-                    tl!("Edited")
-                } else if app.session.path.is_some() {
-                    tl!("Saved")
-                } else {
-                    tl!("Not saved")
-                }
-            );
-            let font = TypeRung::Chrome.semibold();
-            let track = TypeRung::Chrome.tracking();
-            let w = text_width(ui.painter(), &title, &font, track, t.text);
-            let cx = full.center().x;
-            // Alt, B: save the document under another name or in another place.
-            if app.ui.keytips == crate::keytips::Phase::Tabs && app.ui.keytip_prefix.is_empty() {
-                let at = if cx - w / 2.0 > qat_end + 10.0 { cx - w / 2.0 - 20.0 } else { qat_end + 6.0 };
-                app.keytip_rects.push((Rect::from_min_size(pos2(at, full.center().y - 8.0), vec2(16.0, 16.0)), "B".into()));
-            }
-            if cx - w / 2.0 > qat_end + 10.0 && cx + w / 2.0 < right_start - 10.0 {
-                // A click on the name renames the document; a drag still moves the window.
-                let place = Rect::from_center_size(pos2(cx, full.center().y), vec2(w + 12.0, TypeRung::Chrome.line_height() + 6.0));
-                let resp = ui.interact(place, ui.id().with("title_name"), Sense::click_and_drag());
-                crate::widgets::name_button(&resp, &title);
-                if resp.hovered() || resp.has_focus() {
-                    ui.painter().rect_filled(place, 4.0, t.hover);
-                }
-                if resp.drag_started() {
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                crate::band_motifs::paint(ui.painter(), ui.clip_rect(), app.ui.band_motif, t.dark);
+                let full = ui.max_rect();
+                // Drag the window by the title bar (integrated title bar on macOS).
+                let drag = ui.interact(full, ui.scope_id().with("title_drag"), Sense::click_and_drag());
+                crate::widgets::name_field(&drag, tl!("Title Bar"));
+                if drag.drag_started() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
-                if resp.on_hover_text(tl!("Rename Document")).clicked() {
-                    let _ = app.run("file.rename", json!({}));
+                if drag.double_clicked() {
+                    let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
                 }
-                paint_text(
-                    ui.painter(),
-                    pos2(cx - w / 2.0, full.center().y - TypeRung::Chrome.line_height() / 2.0),
-                    Align2::LEFT_TOP,
-                    &title,
-                    &font,
-                    track,
-                    t.text,
+                let mut qat_end = full.min.x;
+                let mut right_start = full.max.x;
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                    // AutoSave switch: greyed out, with the reason as its tooltip, when AutoSave can't
+                    // cover the document (#196, #176); clicking it then offers Save As where that helps.
+                    let block = app.autosave_switch_block();
+                    let on = app.autosaves();
+                    let label = if block.is_some() { t.text_dim.gamma_multiply(0.6) } else { t.text_dim };
+                    // The word beside the switch is part of it, as is AutoFormat's.
+                    let words =
+                        |text: &str, color| egui::Label::new(egui::RichText::new(text).font(regular(11.5)).color(color)).sense(Sense::click());
+                    let said = ui.add(words(tl!("AutoSave"), label));
+                    let (r, resp) = title_switch(ui, &t, on, block.is_some());
+                    let tip = block
+                        .as_ref()
+                        .map_or_else(|| tl!("AutoSave saves every change to the file (needs a saved document)").to_string(), |b| b.reason());
+                    // Alt, Z, A: the switch's keytip.
+                    if app.ui.keytips == crate::keytips::Phase::Tabs && "ZA".starts_with(app.ui.keytip_prefix.as_str()) {
+                        app.keytip_rects.push((r, "ZA".into()));
+                    }
+                    let on = app.autosaves();
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, tl!("AutoSave")));
+                    if said.on_hover_text(&tip).clicked() | resp.on_hover_text(tip).clicked() {
+                        press_autosave(app);
+                    }
+                    // AutoFormat switch, beside AutoSave: typed Arabic digits become Thai digits.
+                    ui.add_space(8.0);
+                    let said = ui.add(words(crate::i18n::tc("titlebar", "AutoFormat"), t.text_dim));
+                    let (r, resp) = title_switch(ui, &t, app.session.prefs.auto_thai_digits, false);
+                    // Alt, Z, F: the switch's keytip.
+                    if app.ui.keytips == crate::keytips::Phase::Tabs && "ZF".starts_with(app.ui.keytip_prefix.as_str()) {
+                        app.keytip_rects.push((r, "ZF".into()));
+                    }
+                    // Its tooltip names what it does in every interface language.
+                    let tip = tl!("Convert to Thai Digits");
+                    let on = app.session.prefs.auto_thai_digits;
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, tip));
+                    if said.on_hover_text(tip).clicked() | resp.on_hover_text(tip).clicked() {
+                        press_autoformat(app);
+                    }
+                    ui.add_space(8.0);
+                    if app.ui.quick_access_toolbar {
+                        quick_access(ui, app);
+                    }
+                    qat_end = if crate::rtl::on() { full.min.x + full.max.x - ui.min_rect().min.x } else { ui.min_rect().max.x };
+                    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+                        // Account / community.
+                        let (r, resp) = ui.allocate_exact_size(vec2(control_h, control_h), Sense::click());
+                        ui.painter().circle_filled(r.center(), control_h / 2.0 - 1.0, t.accent);
+                        let initials: String = app.session.user_initials().chars().take(2).collect();
+                        ui.painter().text(r.center(), Align2::CENTER_CENTER, initials, semibold(10.5), t.on_accent);
+                        crate::widgets::name_button(&resp, tl!("Account"));
+                        let resp =
+                            resp.on_hover_text(crate::i18n::fmt(tl!("{name}: set your name in File › Options"), &[("name", &app.session.author)]));
+                        egui::Popup::menu(&resp).show(crate::rtl::inside(|ui| {
+                            ui.label(tl!("Editing"));
+                            ui.separator();
+                            let view_only = app.session.view_only;
+                            let track = app.session.doc.settings.track_changes;
+                            if ui.pick_label(!view_only && !track, tl!("Editing — edit the document directly")).clicked() {
+                                let _ = app.run("review.viewOnly", json!({"value": false}));
+                                let _ = app.run("review.trackChanges", json!({"value": false}));
+                                ui.close();
+                            }
+                            if ui.pick_label(!view_only && track, tl!("Reviewing — edits become suggestions")).clicked() {
+                                let _ = app.run("review.viewOnly", json!({"value": false}));
+                                let _ = app.run("review.trackChanges", json!({"value": true}));
+                                ui.close();
+                            }
+                            if ui.pick_label(view_only, tl!("View only — no changes or suggestions")).clicked() {
+                                let _ = app.run("review.viewOnly", json!({"value": true}));
+                                ui.close();
+                            }
+                        }));
+                        ui.add_space(8.0);
+                        // Search ("Tell me"): narrower where the window is, down to its icon alone.
+                        let room = ui.available_width() - 8.0;
+                        let search_w = if room < 90.0 { control_h } else { room.min(260.0) };
+                        let (r, resp) = ui.allocate_exact_size(vec2(search_w, control_h), Sense::click());
+                        ui.painter().rect(
+                            r,
+                            6.0,
+                            if resp.hovered() { t.input } else { t.ribbon },
+                            Stroke::new(1.0, t.border),
+                            egui::StrokeKind::Inside,
+                        );
+                        icons::paint(
+                            ui.painter(),
+                            crate::rtl::flip(r, Rect::from_center_size(pos2(r.min.x + (search_w / 2.0).min(16.0), r.center().y), vec2(16.0, 16.0))),
+                            "search",
+                            t.text_dim,
+                            t.accent,
+                        );
+                        let ph = tl!("Search commands and help");
+                        crate::widgets::name_button(&resp, ph);
+                        let pfont = TypeRung::Control.regular();
+                        let ptrack = TypeRung::Control.tracking();
+                        paint_text(
+                            &ui.painter_at(r.shrink2(vec2(4.0, 0.0))),
+                            crate::rtl::flip_pos(r, pos2(r.min.x + 30.0, r.center().y - TypeRung::Control.line_height() / 2.0)),
+                            crate::rtl::anchor(Align2::LEFT_TOP),
+                            ph,
+                            &pfont,
+                            ptrack,
+                            t.text_dim,
+                        );
+                        if resp.clicked() {
+                            let _ = app.run("ui.dialog", json!({"name": "commands"}));
+                        }
+                        right_start = if crate::rtl::on() { full.min.x + full.max.x - ui.min_rect().max.x } else { ui.min_rect().min.x };
+                    });
+                });
+                // Centred title.
+                let title = format!(
+                    "{} — {}",
+                    app.title_stem(),
+                    if app.session.dirty {
+                        tl!("Edited")
+                    } else if app.session.path.is_some() {
+                        tl!("Saved")
+                    } else {
+                        tl!("Not saved")
+                    }
                 );
-            }
-        });
+                let font = TypeRung::Chrome.semibold();
+                let track = TypeRung::Chrome.tracking();
+                let w = text_width(ui.painter(), &title, &font, track, t.text);
+                let cx = full.center().x;
+                // Alt, B: save the document under another name or in another place.
+                if app.ui.keytips == crate::keytips::Phase::Tabs && app.ui.keytip_prefix.is_empty() {
+                    let at = if cx - w / 2.0 > qat_end + 10.0 { cx - w / 2.0 - 20.0 } else { qat_end + 6.0 };
+                    app.keytip_rects
+                        .push((crate::rtl::flip(full, Rect::from_min_size(pos2(at, full.center().y - 8.0), vec2(16.0, 16.0))), "B".into()));
+                }
+                if cx - w / 2.0 > qat_end + 10.0 && cx + w / 2.0 < right_start - 10.0 {
+                    // A click on the name renames the document; a drag still moves the window.
+                    let place = Rect::from_center_size(pos2(cx, full.center().y), vec2(w + 12.0, TypeRung::Chrome.line_height() + 6.0));
+                    let resp = ui.interact(place, ui.scope_id().with("title_name"), Sense::click_and_drag());
+                    crate::widgets::name_button(&resp, &title);
+                    if resp.hovered() || resp.has_focus() {
+                        ui.painter().rect_filled(place, 4.0, t.hover);
+                    }
+                    if resp.drag_started() {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
+                    if resp.on_hover_text(tl!("Rename Document")).clicked() {
+                        let _ = app.run("file.rename", json!({}));
+                    }
+                    paint_text(
+                        ui.painter(),
+                        pos2(cx - w / 2.0, full.center().y - TypeRung::Chrome.line_height() / 2.0),
+                        Align2::LEFT_TOP,
+                        &title,
+                        &font,
+                        track,
+                        t.text,
+                    );
+                }
+            }),
+        );
 }
 
 pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
@@ -440,294 +458,309 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                 .inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 0 })
                 .stroke(Stroke::new(1.0, t.border)),
         )
-        .show(ui, |ui| {
-            crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Status, ui.max_rect());
-            let controls_key = ui.id().with("status_controls_width");
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing = vec2(14.0, 0.0);
-                // The texts stop before the controls on the right, whose width is the last frame's.
-                let controls_w = ui.data(|d| d.get_temp::<f32>(controls_key)).unwrap_or(0.0);
-                let limit = ui.max_rect().max.x - controls_w - 14.0;
-                let message =
-                    app.status_msg.as_ref().filter(|(_, at)| crate::now_ms() - at < 6000.0).map(|(m, _)| crate::i18n::refusal(m).into_owned());
-                let message_w = message
-                    .as_deref()
-                    .map_or(0.0, |m| text_width(ui.painter(), m, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.accent_text) + 1.0);
-                // In a narrow window a text that doesn't fit is left out; a message goes before all of
-                // them but the page number.
-                let texts_end = limit - if message_w > 0.0 { message_w.min(220.0) + 14.0 } else { 0.0 };
-                let room = |ui: &Ui, w: f32, end: f32| ui.cursor().min.x + w <= end;
-                let l = app.session.layout();
-                // The page in view, as in Word: the caret's while it is on screen.
-                let page = match app.canvas.viewed_page {
-                    Some(p) => p.min(l.pages.len().saturating_sub(1)) + 1,
-                    None => l.caret_on(&app.session.sel.focus, app.session.page_hint).map(|c| c.page + 1).unwrap_or(1),
-                };
-                // Go To with the platform's shortcut (Ctrl+Alt+G; ⌘⌥G on macOS).
-                let go_to = format!("{} ({})", tl!("Go To"), crate::widgets::shortcut_text(app, "edit.goto"));
-                let st = |ui: &mut Ui, s: &str| {
-                    let font = TypeRung::Caption.regular();
-                    let track = TypeRung::Caption.tracking();
-                    let w = text_width(ui.painter(), s, &font, track, t.text_dim);
-                    let (r, resp) = ui.allocate_exact_size(vec2(w + 1.0, TypeRung::Caption.line_height()), Sense::click());
-                    paint_text(ui.painter(), pos2(r.min.x, r.min.y), Align2::LEFT_TOP, s, &font, track, t.text_dim);
-                    crate::widgets::name_button(&resp, s);
-                    resp
-                };
-                // The texts after the page number: only where there is room.
-                let fits = |ui: &Ui, s: &str, end: f32| {
-                    room(ui, text_width(ui.painter(), s, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim) + 1.0, end)
-                };
-                if st(ui, &crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &page.to_string()), ("pages", &l.pages.len().to_string())]))
-                    .on_hover_text(go_to)
-                    .clicked()
-                {
-                    let _ = app.run("ui.dialog", json!({"name": "goto"}));
-                }
-                let words = app.cached_status_count();
-                let kind = app.ui.status_count;
-                // A selected picture/shape/text box isn't a text selection: show the total.
-                let wtxt = if app.session.sel.is_collapsed() || crate::objects::selected(app).is_some() {
-                    crate::i18n::fmt(tl!(kind.total()), &[("words", &words.to_string())])
-                } else {
-                    let sw = kind.count(&app.session.selected_text());
-                    crate::i18n::fmt(tl!(kind.selected()), &[("selected", &sw.to_string()), ("words", &words.to_string())])
-                };
-                if fits(ui, &wtxt, texts_end) {
-                    let resp = st(ui, &wtxt);
-                    // What is counted, as in File › Options › Advanced.
-                    resp.context_menu(|ui| {
-                        for unit in crate::ui_commands::StatusCount::ALL {
-                            if ui.selectable_label(unit == kind, tl!(unit.label())).clicked() {
-                                let _ = app.run("ui.statusCount", json!({"value": unit.code()}));
+        .show(
+            ui,
+            crate::rtl::inside(|ui| {
+                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Status, ui.max_rect());
+                let controls_key = ui.scope_id().with("status_controls_width");
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(14.0, 0.0);
+                    // The texts stop before the controls on the right, whose width is the last frame's.
+                    let controls_w = ui.data(|d| d.get_temp::<f32>(controls_key)).unwrap_or(0.0);
+                    let limit = ui.max_rect().width() - controls_w - 14.0;
+                    let message =
+                        app.status_msg.as_ref().filter(|(_, at)| crate::now_ms() - at < 6000.0).map(|(m, _)| crate::i18n::refusal(m).into_owned());
+                    let message_w = message.as_deref().map_or(0.0, |m| {
+                        text_width(ui.painter(), m, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.accent_text) + 1.0
+                    });
+                    // In a narrow window a text that doesn't fit is left out; a message goes before all of
+                    // them but the page number.
+                    let texts_end = limit - if message_w > 0.0 { message_w.min(220.0) + 14.0 } else { 0.0 };
+                    // How far into the bar the next text goes.
+                    let used =
+                        |ui: &Ui| if crate::rtl::on() { ui.max_rect().max.x - ui.cursor().max.x } else { ui.cursor().min.x - ui.max_rect().min.x };
+                    let room = |ui: &Ui, w: f32, end: f32| used(ui) + w <= end;
+                    let l = app.session.layout();
+                    // The page in view, as in Word: the caret's while it is on screen.
+                    let page = match app.canvas.viewed_page {
+                        Some(p) => p.min(l.pages.len().saturating_sub(1)) + 1,
+                        None => l.caret_on(&app.session.sel.focus, app.session.page_hint).map(|c| c.page + 1).unwrap_or(1),
+                    };
+                    // Go To with the platform's shortcut (Ctrl+Alt+G; ⌘⌥G on macOS).
+                    let go_to = format!("{} ({})", tl!("Go To"), crate::widgets::shortcut_text(app, "edit.goto"));
+                    let st = |ui: &mut Ui, s: &str| {
+                        let font = TypeRung::Caption.regular();
+                        let track = TypeRung::Caption.tracking();
+                        let w = text_width(ui.painter(), s, &font, track, t.text_dim);
+                        let (r, resp) = ui.allocate_exact_size(vec2(w + 1.0, TypeRung::Caption.line_height()), Sense::click());
+                        paint_text(ui.painter(), pos2(r.min.x, r.min.y), Align2::LEFT_TOP, s, &font, track, t.text_dim);
+                        crate::widgets::name_button(&resp, s);
+                        resp
+                    };
+                    // The texts after the page number: only where there is room.
+                    let fits = |ui: &Ui, s: &str, end: f32| {
+                        room(ui, text_width(ui.painter(), s, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim) + 1.0, end)
+                    };
+                    if st(ui, &crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &page.to_string()), ("pages", &l.pages.len().to_string())]))
+                        .on_hover_text(go_to)
+                        .clicked()
+                    {
+                        let _ = app.run("ui.dialog", json!({"name": "goto"}));
+                    }
+                    let words = app.cached_status_count();
+                    let kind = app.ui.status_count;
+                    // A selected picture/shape/text box isn't a text selection: show the total.
+                    let wtxt = if app.session.sel.is_collapsed() || crate::objects::selected(app).is_some() {
+                        crate::i18n::fmt(tl!(kind.total()), &[("words", &words.to_string())])
+                    } else {
+                        let sw = kind.count(&app.session.selected_text());
+                        crate::i18n::fmt(tl!(kind.selected()), &[("selected", &sw.to_string()), ("words", &words.to_string())])
+                    };
+                    if fits(ui, &wtxt, texts_end) {
+                        let resp = st(ui, &wtxt);
+                        // What is counted, as in File › Options › Advanced.
+                        resp.context_menu(crate::rtl::inside(|ui| {
+                            for unit in crate::ui_commands::StatusCount::ALL {
+                                if ui.selectable_label(unit == kind, tl!(unit.label())).clicked() {
+                                    let _ = app.run("ui.statusCount", json!({"value": unit.code()}));
+                                    ui.close();
+                                }
+                            }
+                        }));
+                        if resp.clicked() {
+                            let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
+                        }
+                    }
+                    if app.session.sel.focus.story != StoryRef::Body && !crate::canvas::in_text_box(app) {
+                        use doc4me_doc::PartKind;
+                        let kind = match app.session.sel.focus.story {
+                            StoryRef::Part(id) => app.session.doc.parts.get(&id).map(|p| p.kind),
+                            _ => None,
+                        };
+                        let said = match kind {
+                            Some(PartKind::Footnote) => tl!("Editing footnote"),
+                            Some(PartKind::Endnote) => tl!("Editing endnote"),
+                            _ => tl!("Editing header/footer"),
+                        };
+                        if fits(ui, said, texts_end) {
+                            st(ui, said);
+                        }
+                    }
+                    // The language at the caret; a click sets the proofing language (Review › Language).
+                    let (lang, missing) = crate::ribbon::caret_language_status(app);
+                    let tip =
+                        if missing { "Spelling isn't checked: add a dictionary for this language in Options › Proofing." } else { "Language" };
+                    if fits(ui, &lang, texts_end) {
+                        let resp = st(ui, &lang).on_hover_text(tl!(tip));
+                        egui::Popup::menu(&resp).show(crate::rtl::inside(|ui| {
+                            ui.set_min_width(200.0);
+                            crate::ribbon::language_menu(ui, app);
+                        }));
+                    }
+                    let tracking = tl!("Track Changes: On");
+                    if app.session.doc.settings.track_changes && fits(ui, tracking, texts_end) {
+                        st(ui, tracking);
+                    }
+                    let missing = app.cached_missing_fonts(&l).0;
+                    let count = missing.iter().filter(|f| !f.metric_compatible).count();
+                    let label = if count == 1 {
+                        tl!("1 font not installed").to_string()
+                    } else {
+                        crate::i18n::fmt(tl!("{n} fonts not installed"), &[("n", &count.to_string())])
+                    };
+                    let label_w = 17.0 + text_width(ui.painter(), &label, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim);
+                    if count > 0 && room(ui, label_w, texts_end) {
+                        let (r, resp) = ui.allocate_exact_size(vec2(label_w, TypeRung::Caption.line_height()), Sense::click());
+                        crate::widgets::paint_font_warning(
+                            ui.painter(),
+                            crate::rtl::flip(r, Rect::from_min_size(pos2(r.min.x, r.center().y - 6.5), vec2(13.0, 13.0))),
+                        );
+                        paint_text(
+                            ui.painter(),
+                            crate::rtl::flip_pos(r, pos2(r.min.x + 17.0, r.min.y)),
+                            crate::rtl::anchor(Align2::LEFT_TOP),
+                            &label,
+                            &TypeRung::Caption.regular(),
+                            TypeRung::Caption.tracking(),
+                            t.text_dim,
+                        );
+                        crate::widgets::name_button(&resp, &label);
+                        let resp = resp.on_hover_text(tl!("Shown in substitute fonts. Click for details."));
+                        egui::Popup::menu(&resp).show(crate::rtl::inside(|ui| {
+                            ui.set_min_width(260.0);
+                            ui.label(egui::RichText::new(tl!("Not installed — shown as")).strong());
+                            const SHOWN: usize = 20;
+                            for f in missing.iter().filter(|f| !f.metric_compatible).take(SHOWN) {
+                                ui.label(format!("{} → {}", f.font, f.shown_as.join(", ")));
+                            }
+                            if count > SHOWN {
+                                ui.label(crate::i18n::fmt(tl!("…and {n} more"), &[("n", &(count - SHOWN).to_string())]));
+                            }
+                            ui.separator();
+                            if missing.iter().any(|f| f.download.is_some()) && ui.button(tl!("Get the Missing Fonts…")).clicked() {
+                                let _ = app.run("ui.dialog", json!({"name": "fontDownload"}));
                                 ui.close();
                             }
-                        }
-                    });
-                    if resp.clicked() {
-                        let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
+                            if ui.button(tl!("Add Font…")).clicked() {
+                                let _ = app.run("font.add", json!({}));
+                                ui.close();
+                            }
+                        }));
                     }
-                }
-                if app.session.sel.focus.story != StoryRef::Body && !crate::canvas::in_text_box(app) {
-                    use doc4me_doc::PartKind;
-                    let kind = match app.session.sel.focus.story {
-                        StoryRef::Part(id) => app.session.doc.parts.get(&id).map(|p| p.kind),
-                        _ => None,
-                    };
-                    let said = match kind {
-                        Some(PartKind::Footnote) => tl!("Editing footnote"),
-                        Some(PartKind::Endnote) => tl!("Editing endnote"),
-                        _ => tl!("Editing header/footer"),
-                    };
-                    if fits(ui, said, texts_end) {
-                        st(ui, said);
+                    if app.session.prefs.overtype
+                        && fits(ui, tl!("Overtype"), texts_end)
+                        && st(ui, tl!("Overtype")).on_hover_text(tl!("Click to switch back to inserting")).clicked()
+                    {
+                        let _ = app.run("text.overtype", json!({"value": false}));
                     }
-                }
-                // The language at the caret; a click sets the proofing language (Review › Language).
-                let (lang, missing) = crate::ribbon::caret_language_status(app);
-                let tip = if missing { "Spelling isn't checked: add a dictionary for this language in Options › Proofing." } else { "Language" };
-                if fits(ui, &lang, texts_end) {
-                    let resp = st(ui, &lang).on_hover_text(tl!(tip));
-                    egui::Popup::menu(&resp).show(|ui| {
-                        ui.set_min_width(200.0);
-                        crate::ribbon::language_menu(ui, app);
-                    });
-                }
-                let tracking = tl!("Track Changes: On");
-                if app.session.doc.settings.track_changes && fits(ui, tracking, texts_end) {
-                    st(ui, tracking);
-                }
-                let missing = app.cached_missing_fonts(&l).0;
-                let count = missing.iter().filter(|f| !f.metric_compatible).count();
-                let label = if count == 1 {
-                    tl!("1 font not installed").to_string()
-                } else {
-                    crate::i18n::fmt(tl!("{n} fonts not installed"), &[("n", &count.to_string())])
-                };
-                let label_w = 17.0 + text_width(ui.painter(), &label, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim);
-                if count > 0 && room(ui, label_w, texts_end) {
-                    let (r, resp) = ui.allocate_exact_size(vec2(label_w, TypeRung::Caption.line_height()), Sense::click());
-                    crate::widgets::paint_font_warning(ui.painter(), Rect::from_min_size(pos2(r.min.x, r.center().y - 6.5), vec2(13.0, 13.0)));
-                    paint_text(
-                        ui.painter(),
-                        pos2(r.min.x + 17.0, r.min.y),
-                        Align2::LEFT_TOP,
-                        &label,
-                        &TypeRung::Caption.regular(),
-                        TypeRung::Caption.tracking(),
-                        t.text_dim,
-                    );
-                    crate::widgets::name_button(&resp, &label);
-                    let resp = resp.on_hover_text(tl!("Shown in substitute fonts. Click for details."));
-                    egui::Popup::menu(&resp).show(|ui| {
-                        ui.set_min_width(260.0);
-                        ui.label(egui::RichText::new(tl!("Not installed — shown as")).strong());
-                        const SHOWN: usize = 20;
-                        for f in missing.iter().filter(|f| !f.metric_compatible).take(SHOWN) {
-                            ui.label(format!("{} → {}", f.font, f.shown_as.join(", ")));
-                        }
-                        if count > SHOWN {
-                            ui.label(crate::i18n::fmt(tl!("…and {n} more"), &[("n", &(count - SHOWN).to_string())]));
-                        }
-                        ui.separator();
-                        if missing.iter().any(|f| f.download.is_some()) && ui.button(tl!("Get the Missing Fonts…")).clicked() {
-                            let _ = app.run("ui.dialog", json!({"name": "fontDownload"}));
-                            ui.close();
-                        }
-                        if ui.button(tl!("Add Font…")).clicked() {
-                            let _ = app.run("font.add", json!({}));
-                            ui.close();
-                        }
-                    });
-                }
-                if app.session.prefs.overtype
-                    && fits(ui, tl!("Overtype"), texts_end)
-                    && st(ui, tl!("Overtype")).on_hover_text(tl!("Click to switch back to inserting")).clicked()
-                {
-                    let _ = app.run("text.overtype", json!({"value": false}));
-                }
-                // F8: Word's Selection Mode indicator.
-                if app.session.extend_mode && fits(ui, tl!("Extend Selection"), texts_end) {
-                    st(ui, tl!("Extend Selection"));
-                }
-                // F2 / Shift+F2 wait for Enter, as Word asks.
-                if let Some(m) = &app.session.move_text {
-                    let asked = tl!(if m.copy { "Copy to where?" } else { "Move to where?" });
-                    if fits(ui, asked, texts_end) {
-                        st(ui, asked);
+                    // F8: Word's Selection Mode indicator.
+                    if app.session.extend_mode && fits(ui, tl!("Extend Selection"), texts_end) {
+                        st(ui, tl!("Extend Selection"));
                     }
-                }
-                // A protected form's selected field: its status bar text.
-                if let Some(s) = crate::form_fields::status_text(app)
-                    && fits(ui, &s, texts_end)
-                {
-                    st(ui, &s);
-                }
-                if let Some(msg) = &message {
-                    // Cut short where the controls begin; pointing at it shows the whole message.
-                    let w = message_w.min((limit - ui.cursor().min.x).max(0.0));
-                    let (r, resp) = ui.allocate_exact_size(vec2(w, TypeRung::Caption.line_height()), Sense::hover());
-                    let format = egui::TextFormat {
-                        font_id: TypeRung::Caption.regular(),
-                        extra_letter_spacing: TypeRung::Caption.tracking(),
-                        color: t.accent_text,
-                        ..Default::default()
-                    };
-                    let mut job = egui::text::LayoutJob::single_section(msg.clone(), format);
-                    job.wrap = egui::text::TextWrapping::truncate_at_width(w);
-                    let galley = ui.painter().layout_job(job);
-                    // Said by a screen reader as it comes up.
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, msg));
-                    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_live(egui::accesskit::Live::Polite));
-                    if galley.elided {
-                        resp.on_hover_text(msg);
-                    }
-                    ui.painter().galley(r.min, galley, t.accent_text);
-                }
-                let texts_max = ui.max_rect().max.x;
-                let mut controls_start = texts_max;
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
-                    let reading = app.session.view.read_mode;
-                    let z = (if reading { app.session.view.read_zoom } else { app.canvas.scale / crate::canvas::PX_PER_PT } * 100.0).round();
-                    let ztxt = format!("{z}%");
-                    let zfont = TypeRung::Caption.regular();
-                    let ztrack = TypeRung::Caption.tracking();
-                    // As wide as the widest there is, so the buttons beside it stay where they are.
-                    let zw = text_width(ui.painter(), &ztxt, &zfont, ztrack, t.text_dim);
-                    let most = text_width(ui.painter(), "500%", &zfont, ztrack, t.text_dim).max(zw);
-                    let (zr, zresp) = ui.allocate_exact_size(vec2(most + 1.0, TypeRung::Caption.line_height()), Sense::click());
-                    paint_text(ui.painter(), pos2(zr.max.x - 1.0 - zw, zr.min.y), Align2::LEFT_TOP, &ztxt, &zfont, ztrack, t.text_dim);
-                    crate::widgets::name_button(&zresp, &format!("{} {ztxt}", tl!("Zoom")));
-                    if zresp.clicked() && !reading {
-                        let _ = app.run("ui.dialog", json!({ "name": "zoom" }));
-                    }
-                    if small_icon(ui, "plus", tl!("Zoom In")) {
-                        if reading {
-                            let _ = app.run("view.readTextSize", json!({"value": (z + 10.0).min(150.0)}));
-                        } else {
-                            let _ = app.run("view.zoomIn", json!({}));
+                    // F2 / Shift+F2 wait for Enter, as Word asks.
+                    if let Some(m) = &app.session.move_text {
+                        let asked = tl!(if m.copy { "Copy to where?" } else { "Move to where?" });
+                        if fits(ui, asked, texts_end) {
+                            st(ui, asked);
                         }
                     }
-                    // Reading zoom changes only reading presentation, never the normal view zoom.
-                    let mut v = if reading { app.session.view.read_zoom } else { app.canvas.scale / crate::canvas::PX_PER_PT };
-                    let slider = egui::Slider::new(&mut v, if reading { 0.75..=1.5 } else { 0.1..=5.0 }).logarithmic(!reading).show_value(false);
-                    ui.spacing_mut().slider_width = 110.0;
-                    // egui paints the rail in the input fill, which is the status bar's own colour
-                    // in the dark theme; the input border shows in both. The knob takes that fill
-                    // too, so a thin rail (as Word draws it) keeps the knob standing out.
-                    let changed = ui
-                        .scope(|ui| {
-                            ui.visuals_mut().widgets.inactive.bg_fill = t.input_border;
-                            ui.spacing_mut().slider_rail_height = 3.0;
-                            let resp = ui.add(slider);
-                            crate::widgets::name_field(&resp, tl!("Zoom"));
-                            resp.changed()
-                        })
-                        .inner;
-                    if changed {
-                        let command = if reading { "view.readTextSize" } else { "view.zoom" };
-                        let _ = app.run(command, json!({"value": (v * 100.0).round()}));
+                    // A protected form's selected field: its status bar text.
+                    if let Some(s) = crate::form_fields::status_text(app)
+                        && fits(ui, &s, texts_end)
+                    {
+                        st(ui, &s);
                     }
-                    if small_icon(ui, "minus", tl!("Zoom Out")) {
-                        if reading {
-                            let _ = app.run("view.readTextSize", json!({"value": (z - 10.0).max(75.0)}));
-                        } else {
-                            let _ = app.run("view.zoomOut", json!({}));
+                    if let Some(msg) = &message {
+                        // Cut short where the controls begin; pointing at it shows the whole message.
+                        let w = message_w.min((limit - used(ui)).max(0.0));
+                        let (r, resp) = ui.allocate_exact_size(vec2(w, TypeRung::Caption.line_height()), Sense::hover());
+                        let format = egui::TextFormat {
+                            font_id: TypeRung::Caption.regular(),
+                            extra_letter_spacing: TypeRung::Caption.tracking(),
+                            color: t.accent_text,
+                            ..Default::default()
+                        };
+                        let mut job = egui::text::LayoutJob::single_section(msg.clone(), format);
+                        job.wrap = egui::text::TextWrapping::truncate_at_width(w);
+                        let galley = ui.painter().layout_job(job);
+                        // Said by a screen reader as it comes up.
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, msg));
+                        ui.ctx().accesskit_node_builder(resp.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                        if galley.elided {
+                            resp.on_hover_text(msg);
                         }
+                        ui.painter().galley(r.min, galley, t.accent_text);
                     }
-                    ui.add_space(10.0);
-                    let mode = app.session.view.mode;
-                    let read = app.session.view.read_mode;
-                    for (icon, id, tip, on) in [
-                        ("webLayout", "view.webLayout", tl!("Web Layout"), mode == doc4me_layout::ViewMode::Web),
-                        ("printLayout", "view.printLayout", tl!("Print Layout"), mode == doc4me_layout::ViewMode::Print && !read),
-                        ("readMode", "view.readMode", tl!("Read Mode"), read),
-                    ] {
-                        let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
-                        if on {
-                            ui.painter().rect_filled(r, 3.0, t.checked);
-                        } else if resp.hovered() {
+                    let mut controls_width = 0.0;
+                    ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+                        let reading = app.session.view.read_mode;
+                        let z = (if reading { app.session.view.read_zoom } else { app.canvas.scale / crate::canvas::PX_PER_PT } * 100.0).round();
+                        let ztxt = format!("{z}%");
+                        let zfont = TypeRung::Caption.regular();
+                        let ztrack = TypeRung::Caption.tracking();
+                        // As wide as the widest there is, so the buttons beside it stay where they are.
+                        let zw = text_width(ui.painter(), &ztxt, &zfont, ztrack, t.text_dim);
+                        let most = text_width(ui.painter(), "500%", &zfont, ztrack, t.text_dim).max(zw);
+                        let (zr, zresp) = ui.allocate_exact_size(vec2(most + 1.0, TypeRung::Caption.line_height()), Sense::click());
+                        paint_text(ui.painter(), pos2(zr.max.x - 1.0 - zw, zr.min.y), Align2::LEFT_TOP, &ztxt, &zfont, ztrack, t.text_dim);
+                        crate::widgets::name_button(&zresp, &format!("{} {ztxt}", tl!("Zoom")));
+                        if zresp.clicked() && !reading {
+                            let _ = app.run("ui.dialog", json!({ "name": "zoom" }));
+                        }
+                        if small_icon(ui, "plus", tl!("Zoom In")) {
+                            if reading {
+                                let _ = app.run("view.readTextSize", json!({"value": (z + 10.0).min(150.0)}));
+                            } else {
+                                let _ = app.run("view.zoomIn", json!({}));
+                            }
+                        }
+                        // Reading zoom changes only reading presentation, never the normal view zoom.
+                        let mut v = if reading { app.session.view.read_zoom } else { app.canvas.scale / crate::canvas::PX_PER_PT };
+                        let slider = egui::Slider::new(&mut v, if reading { 0.75..=1.5 } else { 0.1..=5.0 }).logarithmic(!reading).show_value(false);
+                        ui.spacing_mut().slider_width = 110.0;
+                        // egui paints the rail in the input fill, which is the status bar's own colour
+                        // in the dark theme; the input border shows in both. The knob takes that fill
+                        // too, so a thin rail (as Word draws it) keeps the knob standing out.
+                        let changed = ui
+                            .scope(|ui| {
+                                ui.visuals_mut().widgets.inactive.bg_fill = t.input_border;
+                                ui.spacing_mut().slider_rail_height = 3.0;
+                                let resp = ui.add(slider);
+                                crate::widgets::name_field(&resp, tl!("Zoom"));
+                                resp.changed()
+                            })
+                            .inner;
+                        if changed {
+                            let command = if reading { "view.readTextSize" } else { "view.zoom" };
+                            let _ = app.run(command, json!({"value": (v * 100.0).round()}));
+                        }
+                        if small_icon(ui, "minus", tl!("Zoom Out")) {
+                            if reading {
+                                let _ = app.run("view.readTextSize", json!({"value": (z - 10.0).max(75.0)}));
+                            } else {
+                                let _ = app.run("view.zoomOut", json!({}));
+                            }
+                        }
+                        ui.add_space(10.0);
+                        let mode = app.session.view.mode;
+                        let read = app.session.view.read_mode;
+                        for (icon, id, tip, on) in [
+                            ("webLayout", "view.webLayout", tl!("Web Layout"), mode == doc4me_layout::ViewMode::Web),
+                            ("printLayout", "view.printLayout", tl!("Print Layout"), mode == doc4me_layout::ViewMode::Print && !read),
+                            ("readMode", "view.readMode", tl!("Read Mode"), read),
+                        ] {
+                            let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
+                            if on {
+                                ui.painter().rect_filled(r, 3.0, t.checked);
+                            } else if resp.hovered() {
+                                ui.painter().rect_filled(r, 3.0, t.hover);
+                            }
+                            icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
+                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tip));
+                            if resp.on_hover_text(tip).clicked() {
+                                let _ = app.run(id, json!({}));
+                            }
+                        }
+                        ui.add_space(8.0);
+                        let focus = tl!("Focus");
+                        let focus_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(focus.to_string(), regular(11.5), t.text_dim).size().x);
+                        let (r, resp) = ui.allocate_exact_size(vec2((focus_w + 26.0).max(56.0), 20.0), Sense::click());
+                        if resp.hovered() {
                             ui.painter().rect_filled(r, 3.0, t.hover);
                         }
-                        icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip));
-                        if resp.on_hover_text(tip).clicked() {
-                            let _ = app.run(id, json!({}));
+                        icons::paint(
+                            ui.painter(),
+                            crate::rtl::flip(r, Rect::from_min_size(r.min + vec2(2.0, 2.0), vec2(16.0, 16.0))),
+                            "focus",
+                            t.icon,
+                            t.accent,
+                        );
+                        let ffont = TypeRung::Caption.regular();
+                        let ftrack = TypeRung::Caption.tracking();
+                        paint_text(
+                            ui.painter(),
+                            crate::rtl::flip_pos(r, pos2(r.min.x + 22.0, r.center().y - TypeRung::Caption.line_height() / 2.0)),
+                            crate::rtl::anchor(Align2::LEFT_TOP),
+                            focus,
+                            &ffont,
+                            ftrack,
+                            t.text_dim,
+                        );
+                        crate::widgets::name_button(&resp, focus);
+                        controls_width = if crate::rtl::on() { r.max.x - ui.max_rect().min.x } else { ui.max_rect().max.x - r.min.x };
+                        if resp.clicked() {
+                            let _ = app.run("view.focus", json!({}));
                         }
-                    }
-                    ui.add_space(8.0);
-                    let focus = tl!("Focus");
-                    let focus_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(focus.to_string(), regular(11.5), t.text_dim).size().x);
-                    let (r, resp) = ui.allocate_exact_size(vec2((focus_w + 26.0).max(56.0), 20.0), Sense::click());
-                    if resp.hovered() {
-                        ui.painter().rect_filled(r, 3.0, t.hover);
-                    }
-                    icons::paint(ui.painter(), Rect::from_min_size(r.min + vec2(2.0, 2.0), vec2(16.0, 16.0)), "focus", t.icon, t.accent);
-                    let ffont = TypeRung::Caption.regular();
-                    let ftrack = TypeRung::Caption.tracking();
-                    paint_text(
-                        ui.painter(),
-                        pos2(r.min.x + 22.0, r.center().y - TypeRung::Caption.line_height() / 2.0),
-                        Align2::LEFT_TOP,
-                        focus,
-                        &ffont,
-                        ftrack,
-                        t.text_dim,
-                    );
-                    crate::widgets::name_button(&resp, focus);
-                    controls_start = r.min.x;
-                    if resp.clicked() {
-                        let _ = app.run("view.focus", json!({}));
+                    });
+                    let width: f32 = controls_width;
+                    if (width - controls_w).abs() > 0.5 {
+                        ui.data_mut(|d| d.insert_temp(controls_key, width));
+                        ui.ctx().request_repaint();
                     }
                 });
-                let width = texts_max - controls_start;
-                if (width - controls_w).abs() > 0.5 {
-                    ui.data_mut(|d| d.insert_temp(controls_key, width));
-                    ui.ctx().request_repaint();
-                }
-            });
-        });
+            }),
+        );
 }
 
 fn small_icon(ui: &mut Ui, icon: &str, tip: &str) -> bool {

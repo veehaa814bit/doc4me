@@ -82,7 +82,7 @@ fn tiles(app: &mut WordApp, ui: &mut Ui) {
         let name = tl!(&key);
         let on = level.level == current;
         let (r, resp) = ui.allocate_exact_size(TILE, Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
         paint(app, ui, r, level, scale, on, resp.hovered() || resp.has_focus());
         if resp.on_hover_text(name).clicked() {
             picked = Some(level.level);

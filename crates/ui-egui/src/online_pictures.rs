@@ -255,88 +255,92 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut insert_at = None;
     let mut cancel = false;
     let window = egui::Window::new(tl!("Online Pictures"))
-        .id(egui::Id::new("online-pictures"))
+        .id(egui::Id::unique("online-pictures"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .default_width(700.0)
         .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-        .show(ctx, |ui| {
-            let Some(b) = app.online_pictures.as_mut() else { return };
-            ui.set_width(680.0);
-            ui.horizontal(|ui| {
-                let edit = ui
-                    .add(crate::widgets::text_line(&mut b.query).desired_width(470.0).hint_text(tl!("Search Openverse (Creative Commons pictures)")));
-                if !b.searched && b.search.is_none() && b.query.is_empty() {
-                    edit.request_focus();
-                }
-                if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    search = true;
-                }
-                if ui.add_enabled(!b.query.trim().is_empty(), crate::widgets::primary_button(ui, tl!("Search"))).clicked() {
-                    search = true;
-                }
-            });
-            ui.checkbox(&mut b.commercial, tl!("Only pictures I may use commercially"));
-            ui.add_space(6.0);
-            egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, false]).show(ui, |ui| {
-                let cell = vec2(160.0, 160.0);
-                let columns = 4;
-                for (row, chunk) in b.results.chunks(columns).enumerate() {
-                    ui.horizontal(|ui| {
-                        for (k, hit) in chunk.iter().enumerate() {
-                            let i = row * columns + k;
-                            let (r, resp) = ui.allocate_exact_size(cell, Sense::click());
-                            let selected = b.selected == Some(i);
-                            ui.painter().rect_filled(r, 4.0, if selected { t.checked } else { t.panel });
-                            match &hit.thumb {
-                                Thumb::Ready(tex) => {
-                                    let size = tex.size_vec2();
-                                    let k = (cell.x - 12.0) / size.x.max(size.y).max(1.0);
-                                    let img = egui::Rect::from_center_size(r.center(), size * k);
-                                    ui.painter().image(
-                                        tex.id(),
-                                        img,
-                                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                        Color32::WHITE,
-                                    );
+        .show(
+            ctx,
+            crate::rtl::inside(|ui| {
+                let Some(b) = app.online_pictures.as_mut() else { return };
+                ui.set_width(680.0);
+                ui.horizontal(|ui| {
+                    let edit = ui.add(
+                        crate::widgets::text_line(&mut b.query).desired_width(470.0).hint_text(tl!("Search Openverse (Creative Commons pictures)")),
+                    );
+                    if !b.searched && b.search.is_none() && b.query.is_empty() {
+                        edit.request_focus();
+                    }
+                    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        search = true;
+                    }
+                    if ui.add_enabled(!b.query.trim().is_empty(), crate::widgets::primary_button(ui, tl!("Search"))).clicked() {
+                        search = true;
+                    }
+                });
+                ui.checkbox(&mut b.commercial, tl!("Only pictures I may use commercially"));
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, false]).show(ui, |ui| {
+                    let cell = vec2(160.0, 160.0);
+                    let columns = 4;
+                    for (row, chunk) in b.results.chunks(columns).enumerate() {
+                        ui.horizontal(|ui| {
+                            for (k, hit) in chunk.iter().enumerate() {
+                                let i = row * columns + k;
+                                let (r, resp) = ui.allocate_exact_size(cell, Sense::click());
+                                let selected = b.selected == Some(i);
+                                ui.painter().rect_filled(r, 4.0, if selected { t.checked } else { t.panel });
+                                match &hit.thumb {
+                                    Thumb::Ready(tex) => {
+                                        let size = tex.size_vec2();
+                                        let k = (cell.x - 12.0) / size.x.max(size.y).max(1.0);
+                                        let img = egui::Rect::from_center_size(r.center(), size * k);
+                                        ui.painter().image(
+                                            tex.id(),
+                                            img,
+                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                            Color32::WHITE,
+                                        );
+                                    }
+                                    Thumb::Waiting(_) => {
+                                        egui::Spinner::new().paint_at(ui, egui::Rect::from_center_size(r.center(), vec2(20.0, 20.0)));
+                                    }
+                                    Thumb::Failed => {
+                                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(24.0), t.text_dim);
+                                    }
                                 }
-                                Thumb::Waiting(_) => {
-                                    egui::Spinner::new().paint_at(ui, egui::Rect::from_center_size(r.center(), vec2(20.0, 20.0)));
+                                if selected {
+                                    ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
                                 }
-                                Thumb::Failed => {
-                                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(24.0), t.text_dim);
+                                let tip = format!("{}\n{}", hit.title, licence_line(hit));
+                                let resp = resp.on_hover_text(tip);
+                                if resp.clicked() {
+                                    b.selected = Some(i);
+                                }
+                                if resp.double_clicked() {
+                                    insert_at = Some(i);
                                 }
                             }
-                            if selected {
-                                ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
-                            }
-                            let tip = format!("{}\n{}", hit.title, licence_line(hit));
-                            let resp = resp.on_hover_text(tip);
-                            if resp.clicked() {
-                                b.selected = Some(i);
-                            }
-                            if resp.double_clicked() {
-                                insert_at = Some(i);
-                            }
-                        }
-                    });
+                        });
+                    }
+                });
+                if let Some(m) = &b.message {
+                    ui.label(egui::RichText::new(m).color(t.text_dim));
                 }
-            });
-            if let Some(m) = &b.message {
-                ui.label(egui::RichText::new(m).color(t.text_dim));
-            }
-            ui.label(
-                egui::RichText::new(tl!("Pictures from Openverse. Respect each picture's licence: Doc4Me adds a credit line under it."))
-                    .small()
-                    .color(t.text_dim),
-            );
-            let (ok, no) = crate::dialogs_insert::buttons(ui, "Insert", "Cancel", b.selected.is_some() && b.downloading.is_none());
-            if ok {
-                insert_at = b.selected;
-            }
-            cancel = no;
-        });
+                ui.label(
+                    egui::RichText::new(tl!("Pictures from Openverse. Respect each picture's licence: Doc4Me adds a credit line under it."))
+                        .small()
+                        .color(t.text_dim),
+                );
+                let (ok, no) = crate::dialogs_insert::buttons(ui, "Insert", "Cancel", b.selected.is_some() && b.downloading.is_none());
+                if ok {
+                    insert_at = b.selected;
+                }
+                cancel = no;
+            }),
+        );
     if window.is_some_and(|w| crate::dialog_keys::escape_leaves(ctx, w.response.layer_id)) {
         open = false;
     }

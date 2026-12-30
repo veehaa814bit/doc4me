@@ -260,15 +260,15 @@ pub enum Pick {
 }
 
 fn recent_id() -> Id {
-    Id::new("doc4me.recentColors")
+    Id::unique("doc4me.recentColors")
 }
 
 fn request_id() -> Id {
-    Id::new("doc4me.moreColorsRequest")
+    Id::unique("doc4me.moreColorsRequest")
 }
 
 fn open_flag_id() -> Id {
-    Id::new("doc4me.colorsDialogOpen")
+    Id::unique("doc4me.colorsDialogOpen")
 }
 
 /// Removes and returns a temporary value.
@@ -316,7 +316,7 @@ fn more_item(ui: &mut Ui) -> egui::Response {
     if resp.hovered() || resp.has_focus() {
         ui.painter().rect_filled(r, 2.0, t.hover);
     }
-    let c = pos2(r.min.x + 10.0, r.center().y);
+    let c = crate::rtl::flip_pos(r, pos2(r.min.x + 10.0, r.center().y));
     for i in 0..12 {
         let a0 = (i as f32) * std::f32::consts::TAU / 12.0;
         let a1 = a0 + std::f32::consts::TAU / 12.0;
@@ -326,8 +326,8 @@ fn more_item(ui: &mut Ui) -> egui::Response {
     }
     ui.painter().circle_stroke(c, 6.5, Stroke::new(0.5, t.border_strong));
     ui.painter().text(
-        pos2(r.min.x + 22.0, r.center().y),
-        egui::Align2::LEFT_CENTER,
+        crate::rtl::flip_pos(r, pos2(r.min.x + 22.0, r.center().y)),
+        crate::rtl::anchor(egui::Align2::LEFT_CENTER),
         tl!("More Colors…"),
         egui::TextStyle::Button.resolve(ui.style()),
         t.text,
@@ -461,7 +461,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         ctx.data_mut(|m| m.insert_temp(open_flag_id(), false));
         return;
     };
-    let resp = egui::Modal::new(Id::new("doc4me.colorsDialog")).show(ctx, |ui| body(ui, &mut d));
+    let resp = egui::Modal::new(Id::unique("doc4me.colorsDialog")).show(ctx, crate::rtl::inside(|ui| body(ui, &mut d)));
     let mut done = resp.inner;
     if done.is_none() && resp.should_close() {
         done = Some(false);
@@ -504,14 +504,14 @@ fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
     });
     ui.separator();
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.set_width(330.0);
             match d.tab {
                 ColorsTab::Standard => standard(ui, d),
                 ColorsTab::Custom => custom(ui, d),
             }
         });
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             ui.add_space(110.0);
             preview(ui, d, &t);
         });
@@ -519,7 +519,7 @@ fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
     let mut out = None;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Cancel")).clicked() {
                 out = Some(false);
             }
@@ -677,7 +677,7 @@ fn custom(ui: &mut Ui, d: &mut ColorsDialog) {
         ui.add_space(8.0);
     });
     ui.add_space(8.0);
-    egui::Grid::new("colors_custom").num_columns(2).spacing(vec2(10.0, 5.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("colors_custom").num_columns(2).spacing(vec2(10.0, 5.0)).show(ui, |ui| {
         ui.label(tl!("Color model:"));
         egui::ComboBox::from_id_salt("colors_model")
             .selected_text(match d.model {
@@ -685,10 +685,13 @@ fn custom(ui: &mut Ui, d: &mut ColorsDialog) {
                 Model::Hsl => "HSL",
             })
             .width(90.0)
-            .show_ui(ui, |ui| {
-                ui.pick_value(&mut d.model, Model::Rgb, "RGB");
-                ui.pick_value(&mut d.model, Model::Hsl, "HSL");
-            });
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    ui.pick_value(&mut d.model, Model::Rgb, "RGB");
+                    ui.pick_value(&mut d.model, Model::Hsl, "HSL");
+                }),
+            );
         ui.end_row();
         match d.model {
             Model::Rgb => {
@@ -812,7 +815,7 @@ mod tests {
         // The Shape pane's Glow Colors: the size alone, with no place for the colour yet.
         let glow = Target::at("shape.effects", json!({"glow": {"size": 8.0}}), "/glow/color");
         assert_eq!(glow.command("00FF00"), Some(("shape.effects".into(), json!({"glow": {"color": "00FF00", "size": 8.0}}))));
-        assert_eq!(Target::Field(Id::new("x")).command("00FF00"), None);
+        assert_eq!(Target::Field(Id::unique("x")).command("00FF00"), None);
     }
 
     #[test]
@@ -850,7 +853,7 @@ mod tests {
         assert_eq!(app.canvas.last_font_color, "7A3EC8");
         assert_eq!(app.ui.recent_colors.first().map(String::as_str), Some("7A3EC8"));
         // A dialog field gets the colour back instead.
-        let id = Id::new("field");
+        let id = Id::unique("field");
         d.target = Target::Field(id);
         finish(&mut app, &ctx, &d);
         let mut value = String::new();

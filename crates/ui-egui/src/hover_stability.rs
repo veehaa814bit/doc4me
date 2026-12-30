@@ -9,9 +9,19 @@ use serde_json::json;
 
 use crate::{Services, WordApp};
 
-const ROLES: [Role; 9] =
-    [Role::Button, Role::CheckBox, Role::RadioButton, Role::Tab, Role::MenuItem, Role::ComboBox, Role::TextInput, Role::Label, Role::Unknown];
-const CLICKABLE: [Role; 6] = [Role::Button, Role::CheckBox, Role::RadioButton, Role::Tab, Role::MenuItem, Role::ComboBox];
+const ROLES: [Role; 10] = [
+    Role::Button,
+    Role::DisclosureTriangle,
+    Role::CheckBox,
+    Role::RadioButton,
+    Role::Tab,
+    Role::MenuItem,
+    Role::ComboBox,
+    Role::TextInput,
+    Role::Label,
+    Role::Unknown,
+];
+const CLICKABLE: [Role; 7] = [Role::Button, Role::DisclosureTriangle, Role::CheckBox, Role::RadioButton, Role::Tab, Role::MenuItem, Role::ComboBox];
 
 fn app() -> WordApp {
     let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Services::default());

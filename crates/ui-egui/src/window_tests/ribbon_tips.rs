@@ -91,9 +91,9 @@ fn each_ribbon_button_has_a_badge_of_its_own() {
             assert_eq!(h.state().ui.tab, tab);
             h.state_mut().ui.keytips = Phase::Commands;
             frames(&mut h, 1);
-            h.ctx.data_mut(|d| d.remove::<Vec<(String, String)>>(egui::Id::new("keytip_controls")));
+            h.ctx.data_mut(|d| d.remove::<Vec<(String, String)>>(egui::Id::unique("keytip_controls")));
             h.step();
-            let drawn: Vec<(String, String)> = h.ctx.data(|d| d.get_temp(egui::Id::new("keytip_controls"))).unwrap_or_default();
+            let drawn: Vec<(String, String)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("keytip_controls"))).unwrap_or_default();
             assert!(drawn.len() > 3, "{tab}: {drawn:?}");
             let bare: Vec<_> = drawn.iter().filter(|(id, name)| keytips::control_at(tab, id, name).is_none()).collect();
             assert!(bare.is_empty(), "{language} {tab}: no badge on {bare:?}");

@@ -63,7 +63,7 @@ fn buttons(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 fn field(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(tl!(label)).small());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), add);
     });
 }
 

@@ -66,6 +66,7 @@ fn nothing_behind_a_dialog_works() {
     let beside = pos2(viewport.min.x + 40.0, viewport.max.y - 60.0);
     click(&mut h, beside);
     h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: vec2(0.0, -400.0),
         phase: egui::TouchPhase::Move,

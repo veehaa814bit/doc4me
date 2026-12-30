@@ -65,7 +65,7 @@ pub fn accessibility(app: &mut WordApp, ui: &mut Ui) {
 
 /// The checker's findings, kept until the document changes.
 fn issues(app: &mut WordApp, ui: &Ui) -> Vec<Value> {
-    let key = egui::Id::new("a11y_issues");
+    let key = egui::Id::unique("a11y_issues");
     let stamp = (app.session.document_id(), app.session.rev());
     if let Some((s, v)) = ui.data(|d| d.get_temp::<((u64, u64), Vec<Value>)>(key))
         && s == stamp
@@ -155,7 +155,7 @@ fn still_selected(app: &WordApp, pos: &Pos) -> bool {
 /// buffers lose keystrokes). Returns the new text when editing ends with a change, and what is
 /// typed so far until then. `name` is what a screen reader calls it.
 fn draft_box(ui: &mut Ui, name: &str, key: impl std::hash::Hash + std::fmt::Debug, current: &str, enabled: bool, multiline: bool) -> Draft {
-    let key = egui::Id::new(key);
+    let key = egui::Id::unique(key);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| current.to_string());
     let edit = if multiline { crate::widgets::text_box(&mut text).desired_rows(5) } else { crate::widgets::text_line(&mut text) };
     let r = ui.add_enabled(enabled, edit.desired_width(f32::INFINITY));

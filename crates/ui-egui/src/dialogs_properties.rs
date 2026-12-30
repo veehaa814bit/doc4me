@@ -154,7 +154,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PropertiesForm) -> bo
         f.select(i);
     }
     ui.add_space(6.0);
-    egui::Grid::new("custom_prop").num_columns(2).show(ui, |ui| {
+    crate::rtl::Grid::new("custom_prop").num_columns(2).show(ui, |ui| {
         let label = ui.label(tl!("Name:"));
         ui.add(crate::widgets::text_line(&mut f.name).char_limit(MAX_CUSTOM_NAME).desired_width(260.0)).labelled_by(label.id);
         ui.end_row();

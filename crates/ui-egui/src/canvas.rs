@@ -118,6 +118,10 @@ pub struct CanvasState {
     pub(crate) ime_composed: Option<crate::composition::Composed>,
     /// What an input method just deleted, until text replaces it.
     pub(crate) ime_erased: Option<crate::ime_delete::Erased>,
+    /// What the input method is writing into, while the page has the keyboard.
+    pub(crate) ime_context: Option<crate::ime_delete::Context>,
+    /// The caret and revision an input method's own text left ([`crate::ime_delete::written`]).
+    pub(crate) ime_written: Option<(doc4me_engine::Selection, u64)>,
     /// A list number selected by clicking it, formatted at its whole list level.
     pub(crate) number_sel: Option<(StoryRef, doc4me_doc::Path)>,
     pub want_focus: bool,
@@ -445,6 +449,8 @@ impl Default for CanvasState {
             ime_caret: None,
             ime_composed: None,
             ime_erased: None,
+            ime_context: None,
+            ime_written: None,
             number_sel: None,
             want_focus: true,
             context_issue: None,
@@ -1490,8 +1496,8 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     }
     app.canvas.scroll_to_caret = false;
     let mut origin = area.min;
-    let id = egui::Id::new((egui::Id::new(name), ui.ctx().viewport_id()));
-    let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area).id(id));
+    let id = egui::Id::unique((egui::Id::unique(name), ui.ctx().viewport_id()));
+    let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area).scope_id(id));
     // The canvas scrolls itself on wheel/touchpad input (crate::scroll): touchpads 1:1 with
     // momentum, wheel notches eased in (or all at once with animation effects off). Applied
     // before drawing, so it shows this frame. In reading mode, wheel and touchpad events turn
@@ -1930,14 +1936,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
                 if focused {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
                     let cr = Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1));
-                    ui.ctx().output_mut(|o| {
-                        o.ime = Some(egui::output::IMEOutput {
-                            rect: cr,
-                            cursor_rect: cr,
-                            purpose: Default::default(),
-                            should_interrupt_composition: false,
-                        });
-                    });
+                    crate::ime_delete::report(app, ui.ctx(), resp.id, cr);
                 }
             }
         }
@@ -1999,10 +1998,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
                 Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1))
             };
             if focused {
-                ui.ctx().output_mut(|o| {
-                    o.ime =
-                        Some(egui::output::IMEOutput { rect: cr, cursor_rect: cr, purpose: Default::default(), should_interrupt_composition: false });
-                });
+                crate::ime_delete::report(app, ui.ctx(), resp.id, cr);
             }
             if composed.is_none() && !app.canvas.ime_preedit.is_empty() {
                 let caret_color = caret_color_at(app, &layout, c.page, c.x + c.width / 2.0, c.top + c.height / 2.0, dim_body);
@@ -2034,7 +2030,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         crate::content_controls::list_button(app, ui);
         (resp, rects)
     });
-    app.canvas.scroll_offset = out.state.offset;
+    app.canvas.scroll_offset = out.state.clamped_offset();
     if !app.session.view.read_mode {
         let (mode, fit) = (app.session.view.mode, app.session.view.fit.clone());
         crate::zoom_anchor::drawn(&mut app.canvas, &geo, mode, &fit, area, out.inner_rect);
@@ -2093,6 +2089,9 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         });
     }
     app.canvas.focused = resp.has_focus() && !held;
+    if !app.canvas.focused {
+        app.canvas.ime_context = None;
+    }
     // Focus: back in the text, the ribbon goes away again.
     if resp.clicked() {
         app.ribbon_dropped = false;
@@ -2179,9 +2178,9 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     // AutoComplete's tip just above the caret, as Word shows it.
     if let Some(name) = app.canvas.autotext_tip.clone()
         && app.canvas.focused
-        && let Some(caret) = ui.ctx().output(|o| o.ime.map(|i| i.cursor_rect))
+        && let Some(caret) = ui.ctx().output(|o| o.ime.as_ref().map(|i| i.cursor_rect))
     {
-        egui::Area::new(ui.id().with("autotext_tip"))
+        egui::Area::new(ui.scope_id().with("autotext_tip"))
             .order(egui::Order::Tooltip)
             .fixed_pos(caret.left_top() - vec2(0.0, 26.0))
             .interactable(false)
@@ -2193,7 +2192,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     }
     // Shift+F10: the context menu at the caret, with what a right-click there would offer.
     if std::mem::take(&mut app.canvas.context_from_keys)
-        && let Some(at) = ui.ctx().output(|o| o.ime.map(|i| i.cursor_rect.left_bottom())).or(app.canvas.viewport.map(|v| v.center()))
+        && let Some(at) = ui.ctx().output(|o| o.ime.as_ref().map(|i| i.cursor_rect.left_bottom())).or(app.canvas.viewport.map(|v| v.center()))
     {
         app.canvas.context_page_number = None;
         if crate::objects::selected(app).is_some() {
@@ -2229,7 +2228,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         if let Some(at) = app.canvas.context_at {
             menu = menu.anchor(egui::PopupAnchor::Position(at));
         }
-        let shown = menu.show(|ui| context_menu(app, ui));
+        let shown = menu.show(crate::rtl::inside(|ui| context_menu(app, ui)));
         // Stand down while the context menu owns the pointer so the two never double up;
         // `context_menu_opened` also covers the click that dismisses the menu.
         app.canvas.context_menu_open = resp.context_menu_opened();
@@ -2530,7 +2529,7 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
                     painter.galley(pos2(card.min.x + 10.0, y), g, t.text);
                     y += h;
                 }
-                let r = ui.interact(card, ui.id().with(("balloon", *id)), Sense::click());
+                let r = ui.interact(card, ui.scope_id().with(("balloon", *id)), Sense::click());
                 // A screen reader tells the balloons apart by who wrote them and what they say.
                 let name = app.session.doc.comments.get(id).map(|c| {
                     let text: String = app.session.doc.plain_text(StoryRef::Part(c.part)).chars().take(200).collect();
@@ -2608,7 +2607,7 @@ fn active_balloon(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, id: u
     let t = Tokens::get(ui.ctx());
     let slot = painter.add(egui::Shape::Noop);
     // The card's own click area sits under its fields, so a click on its padding stays here.
-    let _ = ui.interact(card, ui.id().with(("balloon", id)), Sense::click());
+    let _ = ui.interact(card, ui.scope_id().with(("balloon", id)), Sense::click());
     let inner = Rect::from_min_max(pos2(card.min.x + 10.0, card.min.y + 6.0), pos2(card.max.x - 6.0, card.min.y + 20_000.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
     child.spacing_mut().item_spacing.y = 3.0;
@@ -3243,7 +3242,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     if link.is_none()
         && let Some(tip) = hovered.as_ref().and_then(|pos| crate::revision_tip::under(app, layout, page, x, y, pos))
     {
-        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("revision_tip"), egui::PopupAnchor::Pointer).show(|ui| {
+        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("revision_tip"), egui::PopupAnchor::Pointer).show(|ui| {
             ui.label(tip);
         });
     }
@@ -3254,7 +3253,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         let link = tip.unwrap_or(if link.starts_with("#_") { tl!("This document").to_string() } else { link });
         let key = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
         let tip = format!("{link}\n{}", crate::i18n::fmt(tl!("{key}+Click to follow link"), &[("key", key)]));
-        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("link_tip"), egui::PopupAnchor::Pointer).show(|ui| {
+        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("link_tip"), egui::PopupAnchor::Pointer).show(|ui| {
             ui.label(tip);
         });
     }
@@ -3305,7 +3304,7 @@ fn paint_highlighter_pen(ui: &Ui, p: Pos2, color: &str) {
     let ink = doc4me_engine::cmd::format::highlight_color(color).and_then(|h| h.rgb());
     let (dark, light) = (Color32::from_gray(40), Color32::WHITE);
     let accent = ink.map_or(light, |c| Color32::from_rgb(c.0, c.1, c.2));
-    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("highlighter_pen")));
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("highlighter_pen")));
     let r = Rect::from_min_size(p - vec2(4.0, 18.0), vec2(24.0, 24.0));
     painter.circle_filled(r.center(), 13.0, light.gamma_multiply(0.75));
     crate::icons::paint(&painter, r, "highlight", dark, accent);
@@ -3554,7 +3553,7 @@ fn page_setup_on_double_click(app: &mut WordApp, ui: &Ui, area: Rect, id: &str) 
     if !area.is_positive() {
         return;
     }
-    let ruler = ui.interact(area, ui.id().with(id), Sense::click());
+    let ruler = ui.interact(area, ui.scope_id().with(id), Sense::click());
     crate::widgets::name_field(&ruler, tl!("Ruler"));
     if ruler.double_clicked() {
         let _ = app.run("ui.dialog", json!({"name": "pageSetup"}));
@@ -3684,7 +3683,7 @@ fn margin_handle(
 ) {
     let cursor =
         if matches!(edge, MarginEdge::Left | MarginEdge::Right) { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical };
-    let r = ui.interact(zone, ui.id().with(("ruler_margin", edge)), Sense::drag()).on_hover_cursor(cursor);
+    let r = ui.interact(zone, ui.scope_id().with(("ruler_margin", edge)), Sense::drag()).on_hover_cursor(cursor);
     crate::widgets::name_button(&r, tl!(edge.label()));
     let r = if r.dragged() { r } else { r.on_hover_text(tl!(edge.label())) };
     if let Some(pp) = crate::ruler_indents::live_drag(app, ui, &r) {
@@ -4310,7 +4309,13 @@ mod tests {
 
     #[test]
     fn reading_wheel_snaps_one_column_per_tick_and_respects_touchpads() {
-        let ev = |unit, y| egui::Event::MouseWheel { unit, delta: vec2(0.0, y), phase: egui::TouchPhase::Move, modifiers: egui::Modifiers::NONE };
+        let ev = |unit, y| egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
+            unit,
+            delta: vec2(0.0, y),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        };
         let mut partial = 0.0;
         for _ in 0..6 {
             assert_eq!(read_wheel_turns(&[ev(egui::MouseWheelUnit::Point, -65.0)], true, &mut partial), 1);

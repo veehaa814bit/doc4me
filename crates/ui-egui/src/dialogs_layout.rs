@@ -172,10 +172,10 @@ fn page_number_ui(app: &mut WordApp, ui: &mut Ui, f: &mut PageNumberForm) -> boo
         crate::numfield::NumField::new(value).speed(0.01).range(0.0..=max_pt / unit().pt_per_unit()).measure(unit()).max_decimals(2)
     }
     ui.label(egui::RichText::new(tl!("Place the page number at a set distance from the edges of the paper.")).weak());
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
+    crate::rtl::horizontal_top(ui, |ui| {
+        crate::rtl::vertical(ui, |ui| {
             heading(ui, "Vertical");
-            egui::Grid::new("page_number_position_vertical").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("page_number_position_vertical").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("From:"));
                 ui.horizontal(|ui| {
                     ui.radio_value(&mut f.top, true, tl!("Top edge"));
@@ -188,7 +188,7 @@ fn page_number_ui(app: &mut WordApp, ui: &mut Ui, f: &mut PageNumberForm) -> boo
             });
             ui.label(egui::RichText::new(tl!("Measured to the baseline of the number.")).small().weak());
             heading(ui, "Horizontal");
-            egui::Grid::new("page_number_position_horizontal").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("page_number_position_horizontal").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("Position:"));
                 ui.horizontal(|ui| {
                     for (value, label) in [("left", "Left"), ("center", "Center"), ("right", "Right")] {
@@ -298,12 +298,15 @@ fn page_numbers_ui(app: &mut WordApp, ui: &mut Ui, f: &mut PageNumbersForm) -> b
         egui::ComboBox::from_id_salt("page_number_format")
             .width(150.0)
             .selected_text(format_sample(format))
-            .show_ui(ui, |ui| {
-                let own = Some(format).filter(|f| !PAGE_FORMATS.contains(f));
-                for choice in PAGE_FORMATS.into_iter().chain(own) {
-                    ui.pick_value(&mut f.format, choice.ooxml().to_string(), format_sample(choice));
-                }
-            })
+            .show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    let own = Some(format).filter(|f| !PAGE_FORMATS.contains(f));
+                    for choice in PAGE_FORMATS.into_iter().chain(own) {
+                        ui.pick_value(&mut f.format, choice.ooxml().to_string(), format_sample(choice));
+                    }
+                }),
+            )
             .response
             .labelled_by(label.id);
     });
@@ -452,7 +455,7 @@ impl LineNumbersForm {
 fn line_numbers_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LineNumbersForm) -> bool {
     ui.checkbox(&mut f.on, tl!("Add line numbering"));
     ui.add_enabled_ui(f.on, |ui| {
-        egui::Grid::new("lnum").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("lnum").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
             ui.label(tl!("Start at:"));
             ui.add(egui::DragValue::new(&mut f.start).range(1..=32_767).clamp_existing_to_range(false));
             ui.end_row();
@@ -519,7 +522,7 @@ impl HyphenationForm {
 fn hyphenation_ui(app: &mut WordApp, ui: &mut Ui, f: &mut HyphenationForm) -> bool {
     ui.checkbox(&mut f.auto, tl!("Automatically hyphenate document"));
     ui.checkbox(&mut f.caps, tl!("Hyphenate words in CAPS"));
-    egui::Grid::new("hyph").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    crate::rtl::Grid::new("hyph").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Hyphenation zone:"));
         ui.add(
             egui::DragValue::new(&mut f.zone)
@@ -653,7 +656,7 @@ fn manual_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ManualForm) -> bool {
     ui.add_space(8.0);
     let mut close = false;
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
@@ -850,17 +853,20 @@ fn envelopes_ui(app: &mut WordApp, ui: &mut Ui, f: &mut EnvelopeForm) -> bool {
     ui.horizontal(|ui| {
         ui.label(tl!("Envelope size:"));
         let label = |i: usize| ENVELOPE_SIZES.get(i).map(|(n, w, h)| envelope_label(n, *w, *h)).unwrap_or_default();
-        egui::ComboBox::from_id_salt("env_size").selected_text(label(f.size)).width(220.0).show_ui(ui, |ui| {
-            for i in 0..ENVELOPE_SIZES.len() {
-                ui.pick_value(&mut f.size, i, label(i));
-            }
-        });
+        egui::ComboBox::from_id_salt("env_size").selected_text(label(f.size)).width(220.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for i in 0..ENVELOPE_SIZES.len() {
+                    ui.pick_value(&mut f.size, i, label(i));
+                }
+            }),
+        );
     });
     let ready = !f.delivery.trim().is_empty();
     ui.add_space(8.0);
     let (mut add, mut new, mut cancel) = (false, false, false);
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(crate::rtl::far_side(ui, egui::Align::Center), |ui| {
             cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
             new = ui.add_enabled(ready, egui::Button::new(tl!("New Document"))).clicked();
             add = crate::dialog_keys::answered(&ui.add_enabled(ready, crate::widgets::primary_button(ui, tl!("Add to Document"))));
@@ -950,11 +956,14 @@ fn labels_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LabelsForm) -> bool {
     });
     ui.horizontal(|ui| {
         ui.label(tl!("Label:"));
-        egui::ComboBox::from_id_salt("label_product").selected_text(product_label(f.product)).width(300.0).show_ui(ui, |ui| {
-            for i in 0..LABEL_PRODUCTS.len() {
-                ui.pick_value(&mut f.product, i, product_label(i));
-            }
-        });
+        egui::ComboBox::from_id_salt("label_product").selected_text(product_label(f.product)).width(300.0).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for i in 0..LABEL_PRODUCTS.len() {
+                    ui.pick_value(&mut f.product, i, product_label(i));
+                }
+            }),
+        );
     });
     let (rows, cols) = LABEL_PRODUCTS.get(f.product).map_or((1, 1), |p| (p.rows, p.cols));
     heading(ui, "Print");

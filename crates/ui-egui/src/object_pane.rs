@@ -23,7 +23,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     // Editing inside a text box opens the same shape controls without moving the caret.
     let text_box =
         doc4me_engine::cmd::objects::selected(&app.session).is_none() && doc4me_engine::cmd::objects::text_box_target(&app.session).is_some();
-    let closed_id = egui::Id::new(("editing_text_box_object_pane_closed", ui.ctx().viewport_id()));
+    let closed_id = egui::Id::unique(("editing_text_box_object_pane_closed", ui.ctx().viewport_id()));
     if !text_box {
         ui.ctx().data_mut(|data| data.remove::<bool>(closed_id));
     }
@@ -96,7 +96,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
 /// click the rest of it (the second half of a double-click, or a button still held) would land
 /// somewhere else.
 fn opens_by_itself(ctx: &egui::Context, wanted: bool) -> bool {
-    let id = egui::Id::new(("editing_text_box_object_pane", ctx.viewport_id()));
+    let id = egui::Id::unique(("editing_text_box_object_pane", ctx.viewport_id()));
     let open = ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
     if open == wanted {
         return open;
@@ -154,7 +154,7 @@ fn effect_slider(app: &mut WordApp, ui: &mut Ui, label: &str, (effect, key): (&s
     // The document keeps transparency; people set opacity.
     let opacity = key == "transparency";
     let shown = if opacity { 100.0 - value } else { value };
-    let id = ui.id().with((effect, key));
+    let id = ui.scope_id().with((effect, key));
     let mut v = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(shown);
     let min = if key == "size" { 0.1 } else { 0.0 };
     let name = ui.label(tl!(label));
@@ -207,7 +207,7 @@ fn effect_settings(app: &mut WordApp, ui: &mut Ui, effects: &doc4me_doc::effects
     if effects.shadow.is_none() && effects.glow.is_none() {
         return;
     }
-    egui::Grid::new("shape_effects").num_columns(2).show(ui, |ui| {
+    crate::rtl::Grid::new("shape_effects").num_columns(2).show(ui, |ui| {
         if let Some(s) = &effects.shadow {
             effect_slider(app, ui, "Shadow angle", ("shadow", "angle"), s.angle, 360.0, "°");
             effect_slider(
@@ -626,7 +626,7 @@ fn smart_art(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     section(ui, "Layouts", |ui| {
-        egui::Grid::new("object_pane_smart_art_layouts").num_columns(3).spacing(vec2(4.0, 4.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("object_pane_smart_art_layouts").num_columns(3).spacing(vec2(4.0, 4.0)).show(ui, |ui| {
             for (i, layout) in doc4me_doc::smart_art::SmartArtLayout::ALL.into_iter().enumerate() {
                 if ui.pick_label(graphic.layout == layout, tl!(layout.label())).clicked() && graphic.layout != layout {
                     let _ = app.run("smartArt.layout", json!({"layout": layout.id()}));

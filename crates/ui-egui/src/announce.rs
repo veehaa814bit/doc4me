@@ -94,7 +94,7 @@ pub(crate) fn expose(app: &mut WordApp, ctx: &egui::Context) {
     if !(0.0..SHOWN_MS).contains(&age) {
         return;
     }
-    let shown = ctx.accesskit_node_builder(egui::Id::new(("announcement", a.serial)), |node| {
+    let shown = ctx.accesskit_node_builder(egui::Id::unique(("announcement", a.serial)), |node| {
         // A label's text is its value: that is the name screen readers read.
         node.set_role(Role::Label);
         node.set_live(Live::Polite);

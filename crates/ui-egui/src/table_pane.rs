@@ -18,7 +18,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run("view.tablePane", json!({"value": false}));
             return;
         }
-        let id = egui::Id::new("table_context_pane_tab");
+        let id = egui::Id::unique("table_context_pane_tab");
         let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(2);
         ui.horizontal_wrapped(|ui| {
             for (i, title) in ["Styles", "Borders", "Rows and Columns"].into_iter().enumerate() {
@@ -69,14 +69,16 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
             .map(|style| (style.builtin, style.id.clone(), crate::i18n::style_name(style)))
             .collect();
         choices.sort_by_key(|(builtin, _, _)| *builtin);
-        egui::ScrollArea::horizontal().max_height(72.0).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (_, id, label) in &choices {
-                    if in_table && crate::previews::table_style_tile(ui, app, id, label).clicked() {
-                        let _ = app.run("table.style", json!({"style": id}));
+        crate::rtl::left_to_right(ui, |ui| {
+            egui::ScrollArea::horizontal().max_height(72.0).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (_, id, label) in &choices {
+                        if in_table && crate::previews::table_style_tile(ui, app, id, label).clicked() {
+                            let _ = app.run("table.style", json!({"style": id}));
+                        }
                     }
-                }
-            });
+                });
+            })
         });
         if !in_table {
             ui.label(tl!("Place the cursor in a table to apply a table style."));
@@ -103,7 +105,7 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
             ui.label(tl!("Place the cursor in a table to edit table style options."));
             return;
         };
-        egui::Grid::new("table_context_look").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("table_context_look").num_columns(2).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
             for options in [
                 [("Header Row", "headerRow", look.header_row), ("First Column", "firstColumn", look.first_column)],
                 [("Total Row", "totalRow", look.total_row), ("Last Column", "lastColumn", look.last_column)],
@@ -155,42 +157,51 @@ fn borders(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, label, "table.borders", params);
                 }
                 ui.separator();
-                ui.menu_button(tl!("Style"), |ui| {
-                    for (label, style) in [
-                        ("Single", "single"),
-                        ("Double", "double"),
-                        ("Dotted", "dotted"),
-                        ("Dashed", "dashed"),
-                        ("Thick", "thick"),
-                        ("Triple", "triple"),
-                        ("Dash Dot", "dotDash"),
-                        ("Wave", "wave"),
-                    ] {
-                        let current = app.canvas.table_border.style.ooxml();
-                        let look = crate::line_looks::word_look(style);
-                        let response = crate::line_looks::swatch(ui, vec2(150.0, 22.0), look, tl!(label), current == style);
-                        if response.clicked() {
-                            let mut params = crate::table_pen::border_params(app);
-                            params["style"] = json!(style);
-                            let _ = app.run("table.borders", params);
-                            ui.close();
+                ui.menu_button(
+                    tl!("Style"),
+                    crate::rtl::inside(|ui| {
+                        for (label, style) in [
+                            ("Single", "single"),
+                            ("Double", "double"),
+                            ("Dotted", "dotted"),
+                            ("Dashed", "dashed"),
+                            ("Thick", "thick"),
+                            ("Triple", "triple"),
+                            ("Dash Dot", "dotDash"),
+                            ("Wave", "wave"),
+                        ] {
+                            let current = app.canvas.table_border.style.ooxml();
+                            let look = crate::line_looks::word_look(style);
+                            let response = crate::line_looks::swatch(ui, vec2(150.0, 22.0), look, tl!(label), current == style);
+                            if response.clicked() {
+                                let mut params = crate::table_pen::border_params(app);
+                                params["style"] = json!(style);
+                                let _ = app.run("table.borders", params);
+                                ui.close();
+                            }
                         }
-                    }
-                });
-                ui.menu_button(tl!("Width:"), |ui| {
-                    for (label, width) in
-                        [("0.25 pt", 0.25), ("0.5 pt", 0.5), ("1 pt", 1.0), ("1.5 pt", 1.5), ("2 pt", 2.0), ("3 pt", 3.0), ("6 pt", 6.0)]
-                    {
-                        let mut params = crate::table_pen::border_params(app);
-                        params["width"] = json!(width);
-                        mi(ui, app, label, "table.borders", params);
-                    }
-                });
-                ui.menu_button(tl!("Color"), |ui| {
-                    let theme = app.session.doc.settings.theme_colors.clone();
-                    let params = crate::table_pen::border_params(app);
-                    crate::colors::menu(ui, app, &theme, Target::at("table.borders", params, "/color"));
-                });
+                    }),
+                );
+                ui.menu_button(
+                    tl!("Width:"),
+                    crate::rtl::inside(|ui| {
+                        for (label, width) in
+                            [("0.25 pt", 0.25), ("0.5 pt", 0.5), ("1 pt", 1.0), ("1.5 pt", 1.5), ("2 pt", 2.0), ("3 pt", 3.0), ("6 pt", 6.0)]
+                        {
+                            let mut params = crate::table_pen::border_params(app);
+                            params["width"] = json!(width);
+                            mi(ui, app, label, "table.borders", params);
+                        }
+                    }),
+                );
+                ui.menu_button(
+                    tl!("Color"),
+                    crate::rtl::inside(|ui| {
+                        let theme = app.session.doc.settings.theme_colors.clone();
+                        let params = crate::table_pen::border_params(app);
+                        crate::colors::menu(ui, app, &theme, Target::at("table.borders", params, "/color"));
+                    }),
+                );
             });
         });
         row(ui, |ui| {
@@ -263,7 +274,7 @@ fn rows_columns(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     section(ui, "Alignment", |ui| {
-        egui::Grid::new("table_context_cell_alignment").num_columns(3).spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+        crate::rtl::Grid::new("table_context_cell_alignment").num_columns(3).spacing(vec2(2.0, 2.0)).show(ui, |ui| {
             for (i, value) in ["topLeft", "topCenter", "topRight", "centerLeft", "center", "centerRight", "bottomLeft", "bottomCenter", "bottomRight"]
                 .into_iter()
                 .enumerate()

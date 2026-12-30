@@ -51,8 +51,8 @@ fn grip(app: &mut WordApp, ui: &Ui, layout: &DocLayout, zone: egui::Rect, column
     } else {
         ("ruler_row", tl!("Table Row Height"), egui::CursorIcon::ResizeRow)
     };
-    let r = ui.interact(zone, ui.id().with((name, i)), Sense::drag()).on_hover_cursor(cursor);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, label));
+    let r = ui.interact(zone, ui.scope_id().with((name, i)), Sense::drag()).on_hover_cursor(cursor);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, label));
     let r = if r.dragged() { r } else { r.on_hover_text(label) };
     if r.drag_started() {
         crate::table_resize::grab(app, layout, at.0, at.1, at.2);

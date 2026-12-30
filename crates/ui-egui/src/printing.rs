@@ -203,11 +203,14 @@ impl State {
             egui::ComboBox::from_id_salt("doc4me_print_printer")
                 .width(ui.available_width())
                 .selected_text(if self.settings.printer.is_empty() { &labels.select_printer } else { &self.settings.printer })
-                .show_ui(ui, |ui| {
-                    for printer in &self.printers {
-                        ui.pick_value(&mut self.settings.printer, printer.name.clone(), &printer.name);
-                    }
-                });
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for printer in &self.printers {
+                            ui.pick_value(&mut self.settings.printer, printer.name.clone(), &printer.name);
+                        }
+                    }),
+                );
             if ui.add_enabled(!self.discovering(), egui::Button::new(&labels.refresh)).clicked() {
                 self.refresh(discover);
                 self.papers = Default::default();
@@ -221,12 +224,15 @@ impl State {
                     Some(Duplex::LongEdge) => &labels.long_edge,
                     Some(Duplex::ShortEdge) => &labels.short_edge,
                 })
-                .show_ui(ui, |ui| {
-                    ui.pick_value(&mut self.settings.duplex, None, &labels.printer_default);
-                    ui.pick_value(&mut self.settings.duplex, Some(Duplex::Off), &labels.one_sided);
-                    ui.pick_value(&mut self.settings.duplex, Some(Duplex::LongEdge), &labels.long_edge);
-                    ui.pick_value(&mut self.settings.duplex, Some(Duplex::ShortEdge), &labels.short_edge);
-                });
+                .show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        ui.pick_value(&mut self.settings.duplex, None, &labels.printer_default);
+                        ui.pick_value(&mut self.settings.duplex, Some(Duplex::Off), &labels.one_sided);
+                        ui.pick_value(&mut self.settings.duplex, Some(Duplex::LongEdge), &labels.long_edge);
+                        ui.pick_value(&mut self.settings.duplex, Some(Duplex::ShortEdge), &labels.short_edge);
+                    }),
+                );
             ui.checkbox(&mut self.settings.grayscale, &labels.grayscale);
         });
     }

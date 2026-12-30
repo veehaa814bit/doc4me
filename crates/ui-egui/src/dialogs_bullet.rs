@@ -109,17 +109,20 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
     let mut symbol = false;
     ui.horizontal(|ui| {
         ui.add(crate::widgets::text_line(&mut form.ch).desired_width(70.0).char_limit(8));
-        ui.menu_button(tl!("More Symbols…"), |ui| {
-            // Keep the document's arrow bullet value; show the closest available interface glyph.
-            for (ch, shown) in
-                [("•", "•"), ("○", "○"), ("▪", "▪"), ("◆", "◆"), ("★", "★"), ("✓", "✓"), ("\u{27A2}", "▶"), ("–", "–"), ("†", "†"), ("❖", "❖")]
-            {
-                if ui.button(egui::RichText::new(shown).size(17.0)).clicked() {
-                    form.ch = ch.into();
-                    ui.close();
+        ui.menu_button(
+            tl!("More Symbols…"),
+            crate::rtl::inside(|ui| {
+                // Keep the document's arrow bullet value; show the closest available interface glyph.
+                for (ch, shown) in
+                    [("•", "•"), ("○", "○"), ("▪", "▪"), ("◆", "◆"), ("★", "★"), ("✓", "✓"), ("\u{27A2}", "▶"), ("–", "–"), ("†", "†"), ("❖", "❖")]
+                {
+                    if ui.button(egui::RichText::new(shown).size(17.0)).clicked() {
+                        form.ch = ch.into();
+                        ui.close();
+                    }
                 }
-            }
-        });
+            }),
+        );
         symbol = ui.button(tl!("Symbol…")).clicked();
     });
     if symbol {
@@ -133,19 +136,22 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
         ui.label(tl!("Font"));
         ui.add(crate::widgets::text_line(&mut form.font).hint_text(tl!("Default Paragraph Font")).desired_width(175.0));
         let families = app.previews.families();
-        egui::ComboBox::from_id_salt("defineBulletFontPicker").selected_text(tl!("Fonts")).show_ui(ui, |ui| {
-            if ui.pick_label(form.font.is_empty(), tl!("Default Paragraph Font")).clicked() {
-                form.font.clear();
-                ui.close();
-            }
-            for family in families {
-                let selected = app.previews.font_shown(&form.font) == family;
-                if ui.pick_label(selected, family.as_str()).clicked() {
-                    form.font = app.previews.font_stored(&family);
+        egui::ComboBox::from_id_salt("defineBulletFontPicker").selected_text(tl!("Fonts")).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                if ui.pick_label(form.font.is_empty(), tl!("Default Paragraph Font")).clicked() {
+                    form.font.clear();
                     ui.close();
                 }
-            }
-        });
+                for family in families {
+                    let selected = app.previews.font_shown(&form.font) == family;
+                    if ui.pick_label(selected, family.as_str()).clicked() {
+                        form.font = app.previews.font_stored(&family);
+                        ui.close();
+                    }
+                }
+            }),
+        );
     });
 
     ui.horizontal(|ui| {

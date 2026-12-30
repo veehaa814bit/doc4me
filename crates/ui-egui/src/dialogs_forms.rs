@@ -371,13 +371,16 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
     });
     ui.add_space(6.0);
     ui.label(egui::RichText::new(tl!("Size")).strong());
-    egui::Grid::new("frame_size").num_columns(4).show(ui, |ui| {
+    crate::rtl::Grid::new("frame_size").num_columns(4).show(ui, |ui| {
         ui.label(tl!("Width:"));
         let shown = if f.width_auto { tl!("Auto") } else { tl!("Exactly") };
-        egui::ComboBox::from_id_salt("frame_width").selected_text(shown).show_ui(ui, |ui| {
-            ui.pick_value(&mut f.width_auto, true, tl!("Auto"));
-            ui.pick_value(&mut f.width_auto, false, tl!("Exactly"));
-        });
+        egui::ComboBox::from_id_salt("frame_width").selected_text(shown).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                ui.pick_value(&mut f.width_auto, true, tl!("Auto"));
+                ui.pick_value(&mut f.width_auto, false, tl!("Exactly"));
+            }),
+        );
         ui.label(tl!("At:"));
         pt(ui, &mut f.width, !f.width_auto);
         ui.end_row();
@@ -387,11 +390,14 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
             "exact" => tl!("Exactly"),
             _ => tl!("Auto"),
         };
-        egui::ComboBox::from_id_salt("frame_height").selected_text(label(&f.height_rule)).show_ui(ui, |ui| {
-            for r in ["auto", "atLeast", "exact"] {
-                ui.pick_value(&mut f.height_rule, r.to_string(), label(r));
-            }
-        });
+        egui::ComboBox::from_id_salt("frame_height").selected_text(label(&f.height_rule)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for r in ["auto", "atLeast", "exact"] {
+                    ui.pick_value(&mut f.height_rule, r.to_string(), label(r));
+                }
+            }),
+        );
         ui.label(tl!("At:"));
         pt(ui, &mut f.height, f.height_rule != "auto");
         ui.end_row();
@@ -401,7 +407,7 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
         ui.label(egui::RichText::new(if horizontal { tl!("Horizontal") } else { tl!("Vertical") }).strong());
         let (pos, at, rel, space) =
             if horizontal { (&mut f.h_pos, &mut f.x, &mut f.h_rel, &mut f.h_space) } else { (&mut f.v_pos, &mut f.y, &mut f.v_rel, &mut f.v_space) };
-        egui::Grid::new(if horizontal { "frame_h" } else { "frame_v" }).num_columns(4).show(ui, |ui| {
+        crate::rtl::Grid::new(if horizontal { "frame_h" } else { "frame_v" }).num_columns(4).show(ui, |ui| {
             ui.label(tl!("Position:"));
             let name = |p: &str| match FRAME_ALIGNS.iter().find(|a| a.0 == p) {
                 Some(a) => tl!(if horizontal { a.2 } else { a.3 }).to_string(),
@@ -409,15 +415,18 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
                 // A measurement, set in At.
                 None => tl!("Custom").to_string(),
             };
-            egui::ComboBox::from_id_salt(if horizontal { "frame_hpos" } else { "frame_vpos" }).selected_text(name(pos)).show_ui(ui, |ui| {
-                for a in FRAME_ALIGNS {
-                    ui.pick_value(pos, a.1.to_string(), name(a.0));
-                }
-                if !horizontal {
-                    ui.pick_value(pos, "inline".to_string(), name("inline"));
-                }
-                ui.pick_value(pos, "at".to_string(), name("at"));
-            });
+            egui::ComboBox::from_id_salt(if horizontal { "frame_hpos" } else { "frame_vpos" }).selected_text(name(pos)).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for a in FRAME_ALIGNS {
+                        ui.pick_value(pos, a.1.to_string(), name(a.0));
+                    }
+                    if !horizontal {
+                        ui.pick_value(pos, "inline".to_string(), name("inline"));
+                    }
+                    ui.pick_value(pos, "at".to_string(), name("at"));
+                }),
+            );
             ui.label(tl!("At:"));
             ui.add_enabled(
                 *pos == "at",
@@ -435,11 +444,14 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
                 [("paragraph", "Paragraph"), ("margin", "Margin"), ("page", "Page")]
             };
             let shown = rels.iter().find(|r| r.0 == rel.as_str()).map_or("", |r| tl!(r.1));
-            egui::ComboBox::from_id_salt(if horizontal { "frame_hrel" } else { "frame_vrel" }).selected_text(shown).show_ui(ui, |ui| {
-                for (k, l) in rels {
-                    ui.pick_value(rel, k.to_string(), tl!(l));
-                }
-            });
+            egui::ComboBox::from_id_salt(if horizontal { "frame_hrel" } else { "frame_vrel" }).selected_text(shown).show_ui(
+                ui,
+                crate::rtl::inside(|ui| {
+                    for (k, l) in rels {
+                        ui.pick_value(rel, k.to_string(), tl!(l));
+                    }
+                }),
+            );
             ui.label(tl!("Distance from text:"));
             ui.add(
                 egui::DragValue::new(space)
@@ -693,16 +705,19 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                         let pick = chosen.get(i).copied().unwrap_or(0);
                         // 0 keeps the syllable; 1.. are its Hanja.
                         let shown = if pick == 0 { syl.to_string() } else { options.get(pick - 1).cloned().unwrap_or_else(|| syl.to_string()) };
-                        egui::ComboBox::from_id_salt(("hanja", i)).selected_text(shown).width(48.0).show_ui(ui, |ui| {
-                            if ui.pick_label(pick == 0, syl.to_string()).clicked() {
-                                chosen[i] = 0;
-                            }
-                            for (k, h) in options.iter().enumerate() {
-                                if ui.pick_label(pick == k + 1, h.as_str()).clicked() {
-                                    chosen[i] = k + 1;
+                        egui::ComboBox::from_id_salt(("hanja", i)).selected_text(shown).width(48.0).show_ui(
+                            ui,
+                            crate::rtl::inside(|ui| {
+                                if ui.pick_label(pick == 0, syl.to_string()).clicked() {
+                                    chosen[i] = 0;
                                 }
-                            }
-                        });
+                                for (k, h) in options.iter().enumerate() {
+                                    if ui.pick_label(pick == k + 1, h.as_str()).clicked() {
+                                        chosen[i] = k + 1;
+                                    }
+                                }
+                            }),
+                        );
                     }
                 });
                 if ui.add_enabled(chosen.iter().any(|c| *c > 0), egui::Button::new(tl!("Convert"))).clicked() {
@@ -740,7 +755,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
             if links.is_empty() {
                 ui.label(tl!("This document has no links to files."));
             } else {
-                egui::Grid::new("edit_links").num_columns(6).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
+                crate::rtl::Grid::new("edit_links").num_columns(6).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
                     ui.label(egui::RichText::new(tl!("Type")).strong());
                     ui.label(egui::RichText::new(tl!("Source file")).strong());
                     ui.label(egui::RichText::new(tl!("Locked")).strong());
@@ -749,7 +764,9 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                         ui.label(kind.as_str());
                         ui.add(crate::widgets::text_line(text).desired_width(300.0).char_limit(1024));
                         let mut l = *locked;
-                        if ui.checkbox(&mut l, "").on_hover_text(tl!("Locked")).changed() {
+                        let lock = ui.checkbox(&mut l, "").on_hover_text(tl!("Locked"));
+                        ui.ctx().accesskit_node_builder(lock.id, |node| node.set_label(tl!("Locked")));
+                        if lock.changed() {
                             action = Some(json!({"link": i, "action": if l { "lock" } else { "unlock" }}));
                         }
                         if ui
@@ -781,7 +798,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
             crate::dialog_keys::close_button(ui)
         }
         FormDialog::Letter { fields } => {
-            egui::Grid::new("letter_wizard").num_columns(2).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
+            crate::rtl::Grid::new("letter_wizard").num_columns(2).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
                 for ((_, label, multi), value) in LETTER_FIELDS.iter().zip(fields.iter_mut()) {
                     ui.label(tl!(label));
                     if *multi {
@@ -872,11 +889,14 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
             ui.horizontal(|ui| {
                 ui.label(tl!("Percent of original:"));
                 let shown = summary_length_label(SUMMARY_LENGTHS[(*length).min(SUMMARY_LENGTHS.len() - 1)]);
-                egui::ComboBox::from_id_salt("summary_length").selected_text(shown).show_ui(ui, |ui| {
-                    for (i, l) in SUMMARY_LENGTHS.iter().enumerate() {
-                        ui.pick_value(length, i, summary_length_label(*l));
-                    }
-                });
+                egui::ComboBox::from_id_salt("summary_length").selected_text(shown).show_ui(
+                    ui,
+                    crate::rtl::inside(|ui| {
+                        for (i, l) in SUMMARY_LENGTHS.iter().enumerate() {
+                            ui.pick_value(length, i, summary_length_label(*l));
+                        }
+                    }),
+                );
             });
             ui.checkbox(update_properties, tl!("Update document statistics"));
             let (ok, cancel) = buttons(ui, tl!("OK"));
@@ -959,7 +979,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
             }
             ui.add_space(6.0);
             ui.separator();
-            egui::Grid::new("ff_settings").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            crate::rtl::Grid::new("ff_settings").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label(tl!("Bookmark"));
                 ui.add(crate::widgets::text_line(&mut form.name).char_limit(doc4me_doc::form::MAX_NAME).desired_width(200.0));
                 ui.end_row();
@@ -1028,17 +1048,20 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
 }
 
 fn text_options(ui: &mut Ui, f: &mut OptionsForm) {
-    egui::Grid::new("ff_text").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+    crate::rtl::Grid::new("ff_text").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label(tl!("Type:"));
         let shown = TEXT_TYPES.iter().find(|(k, _)| *k == f.text_type).map(|(_, l)| *l).unwrap_or("Regular text");
-        egui::ComboBox::from_id_salt("ff_text_type").width(200.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
-            for (k, label) in TEXT_TYPES {
-                if ui.pick_label(f.text_type == k, tl!(label)).clicked() && f.text_type != k {
-                    f.text_type = k.to_string();
-                    f.format.clear();
+        egui::ComboBox::from_id_salt("ff_text_type").width(200.0).selected_text(tl!(shown)).show_ui(
+            ui,
+            crate::rtl::inside(|ui| {
+                for (k, label) in TEXT_TYPES {
+                    if ui.pick_label(f.text_type == k, tl!(label)).clicked() && f.text_type != k {
+                        f.text_type = k.to_string();
+                        f.format.clear();
+                    }
                 }
-            }
-        });
+            }),
+        );
         ui.end_row();
         ui.label(tl!("Default"));
         let fills = matches!(f.text_type.as_str(), "regular" | "number" | "date" | "calculated");
@@ -1112,7 +1135,7 @@ fn drop_down_options(ui: &mut Ui, f: &mut OptionsForm) {
                 }
             });
         });
-        ui.vertical(|ui| {
+        crate::rtl::vertical(ui, |ui| {
             let sel = f.selected.filter(|i| *i < f.entries.len());
             if ui.add_enabled(sel.is_some_and(|i| i > 0), egui::Button::new(tl!("Move Up"))).clicked()
                 && let Some(i) = sel

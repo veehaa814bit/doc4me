@@ -38,6 +38,8 @@ fn main() {
             },
             app,
         );
+    // As the app has it: a box for a character without a font, where the harness panics.
+    harness.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     harness.input_mut().max_texture_side = Some(8192);
     READY.store(true, std::sync::atomic::Ordering::Relaxed);
     step_n(&mut harness, 6);

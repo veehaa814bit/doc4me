@@ -4,7 +4,6 @@
 use doc4me_doc::Document;
 use doc4me_engine::Session;
 use egui::accesskit::Role;
-use egui::containers::panel::PanelState;
 use egui::{Event, Modifiers, PointerButton, Rect, pos2, vec2};
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
 use serde_json::json;
@@ -102,8 +101,7 @@ fn a_narrow_pane_keeps_its_controls_inside() {
         a.run(command, json!({"value": true})).unwrap();
         let mut h = harness(a);
         frames(&mut h, 4);
-        let id = egui::Id::new((key, left));
-        let pane = |h: &Window| PanelState::load(&h.ctx, id).unwrap().outer_rect;
+        let pane = |h: &Window| h.ctx.data(|d| d.get_temp::<egui::Rect>(crate::panes::shown_at(key))).unwrap();
         let r = pane(&h);
         let from = pos2(if left { r.right() - 1.0 } else { r.left() + 1.0 }, r.center().y);
         let to = from + vec2(if left { -400.0 } else { 400.0 }, 0.0);
