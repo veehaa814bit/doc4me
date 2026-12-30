@@ -2,17 +2,11 @@
 
 ## [Unreleased]
 
-## [1.2.5] - 2026-12-30
+## [1.2.6-rc.4] - 2026-12-30
 
-### New & Fixed in v1.2.5
+### New & Fixed in v1.2.6-rc.4
 
-- Google Drive file opening now requests read-only access on desktop and web. Saving keeps its existing write permission flow.
-- Bundled TH SarabunPSK and TH Sarabun New across desktop and web builds, with their license notices included in the packages.
-- Completed all 90 language catalogs with 3,319 source keys. `en-gb` uses British English; untranslated entries in other catalogs use English fallback text.
-- Added a Ribbon display menu with full 3-row, compact 2-row, and tabs-only 1-row layouts. The choice persists on desktop and web, and the full layout restores the original Ribbon.
-- Improved document recovery and section preservation when reading DOCX, ODT, and RTF, and fixed page-break deletion and print settings behavior.
 - Improved the UI translations and document editing workflow while preserving existing document data and file compatibility.
-- Documentation: `changelog.md` is now `docs/handoff.md`, so its name no longer clashes with `CHANGELOG.md` on Windows and macOS.
 - In Arabic, Hebrew, Persian, Urdu and Pashto the window is laid out from right to left: the ribbon, menus, dialogs, the File page and the status bar. The document keeps its own direction.
 - Automatic can choose these languages, and picking one no longer shows a warning.
 - Arabic, Hebrew and Indic text in the ribbon, menus and dialogs now joins and orders its letters correctly.
@@ -450,6 +444,16 @@
 - Quick Parts and AutoText can be saved in the current DOCX. Document Quick Parts appear in the Quick Parts menu.
 - Language Packs show download progress, per-language errors, and source information. Refresh checks the pinned catalog through Online Services.
 - Code changes are recorded in both the changelog and these release notes.
+
+## [1.2.5] - 2026-12-30
+
+### New & Fixed in v1.2.5
+
+- Google Drive file opening now requests read-only access on desktop and web. Saving keeps its existing write permission flow.
+- Bundled TH SarabunPSK and TH Sarabun New across desktop and web builds, with their license notices included in the packages.
+- Completed all 90 language catalogs with 3,319 source keys. `en-gb` uses British English; untranslated entries in other catalogs use English fallback text.
+- Added a Ribbon display menu with full 3-row, compact 2-row, and tabs-only 1-row layouts. The choice persists on desktop and web, and the full layout restores the original Ribbon.
+- Improved document recovery and section preservation when reading DOCX, ODT, and RTF, and fixed page-break deletion and print settings behavior.
 
 ## [586954b2] - 2026-12-15
 
