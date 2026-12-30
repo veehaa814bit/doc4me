@@ -1861,9 +1861,12 @@ fn keep_with_next_cut(row: &RowLayout, cut: f32) -> f32 {
 /// Whether a cell with text would keep none of it above `cut` (its first paragraph moving on
 /// whole, by widow control) while other cells keep lines: Word moves such a row on whole
 /// (govuk-031 page 8: a two-line "Get batch learner registration" cell beside one-line cells).
+/// A cell whose text starts below the cut (a large space before it, say) doesn't count: no line
+/// of it is cut, so the other cells' text stays, as in WordCraft.
 fn starts_a_cell_on_the_next_page(row: &RowLayout, cut: f32) -> bool {
     let own_len = row.items.iter().filter_map(|it| if let Placed::Lines { path, .. } = it { Some(path.0.len()) } else { None }).min();
-    let mut cells: std::collections::HashMap<&[u32], bool> = std::collections::HashMap::new();
+    // Whether each cell keeps a line, and whether a line of it starts above the cut.
+    let mut cells: std::collections::HashMap<&[u32], (bool, bool)> = std::collections::HashMap::new();
     for it in &row.items {
         let Placed::Lines { path, para, l0, l1, y, .. } = it else { continue };
         if Some(path.0.len()) != own_len || *l1 <= *l0 || para.lines.iter().all(|l| l.height <= 0.0) {
@@ -1871,9 +1874,11 @@ fn starts_a_cell_on_the_next_page(row: &RowLayout, cut: f32) -> bool {
         }
         let cell = path.0.get(..path.0.len().saturating_sub(1)).unwrap_or_default();
         let kept = line_split_why(para, *l0, *l1, *y, cut, false).0 > *l0;
-        *cells.entry(cell).or_insert(false) |= kept;
+        let entry = cells.entry(cell).or_default();
+        entry.0 |= kept;
+        entry.1 |= *y < cut - 0.01;
     }
-    cells.values().any(|k| !k) && cells.values().any(|k| *k)
+    cells.values().any(|(kept, above)| !kept && *above) && cells.values().any(|(kept, _)| *kept)
 }
 
 pub fn split_row(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLayout)> {
