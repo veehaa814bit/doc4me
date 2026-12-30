@@ -76,7 +76,7 @@ This is a pre-release for testing. It covers the changes since the 1.2.5 source 
 - Not yet tested on real devices: printers, screen readers, input methods, Wayland and network folders.
 - The packages in this release are for Windows x86, Windows x64 and Linux. They are not signed, so Windows may show a warning.
 
-## [1.2.5] - 2026-12-30
+## [209ac95d] - 2026-12-18
 
 ### New & Fixed in v1.2.5
 
