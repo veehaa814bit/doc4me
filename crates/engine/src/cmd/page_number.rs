@@ -72,7 +72,7 @@ fn page_param(v: &Value) -> Result<usize, CmdError> {
     p::u64(v, "page").map(|n| usize::try_from(n).unwrap_or(usize::MAX)).ok_or_else(|| CmdError::Params("`page` is required".into()))
 }
 
-fn print_layout(s: &mut Session) -> Option<Arc<DocLayout>> {
+pub(super) fn print_layout(s: &mut Session) -> Option<Arc<DocLayout>> {
     (!s.view.read_mode && s.view.mode == ViewMode::Print).then(|| s.layout())
 }
 
@@ -204,6 +204,7 @@ fn chapter_props(before: &SectionProps, first_header: Option<u32>, first_footer:
     x.start = SectionStart::NextPage;
     x.title_page = true;
     x.page_num_start = None;
+    (x.turned, x.turn_break) = (false, None);
     x.fmt_change = None;
     x.headers.default = None;
     x.headers.even = None;

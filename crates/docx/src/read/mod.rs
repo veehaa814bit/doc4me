@@ -326,6 +326,8 @@ fn read_opened_in<'p>(pkg: &'p Package, chunks: ChunkState<'p>) -> Result<(Docum
     r.keep_custom_xml(&root_rels, &rels);
     crate::fit::take(&mut r.doc);
     crate::radio::take(&mut r.doc);
+    crate::turn::take(&mut r.doc);
+    crate::continued::take(&mut r.doc);
     r.keep_unmodelled_related_parts(&root_rels, &rels, &root);
     if !r.embedded.parts.is_empty() {
         let manifest = r.embedded.to_bytes();

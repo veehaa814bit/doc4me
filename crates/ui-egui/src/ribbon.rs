@@ -824,6 +824,8 @@ pub(crate) fn orientation_items(ui: &mut Ui, app: &mut WordApp) {
     let landscape = doc4me_engine::cmd::page::sect(&app.session).landscape;
     mi_check(ui, app, "Portrait", !landscape, "layout.orientation", json!({"value": "portrait"}));
     mi_check(ui, app, "Landscape", landscape, "layout.orientation", json!({"value": "landscape"}));
+    ui.separator();
+    mi(ui, app, "Rotate This Page", "layout.rotatePage", json!({}));
 }
 
 pub(crate) fn size_items(ui: &mut Ui, app: &mut WordApp) {
@@ -2008,6 +2010,27 @@ pub(crate) fn align_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
                 app.canvas.align_to_page = on;
             }
         }
+        // With several objects selected: lined up with each other, and spaced evenly.
+        if crate::widgets::enabled(app, "arrange.alignObjects") {
+            ui.separator();
+            crate::ribbon_keys::sub_menu(ui, tl!("Align Selected Objects"), |ui| {
+                for (l, v) in [
+                    ("Align Left", "left"),
+                    ("Align Center", "center"),
+                    ("Align Right", "right"),
+                    ("Align Top", "top"),
+                    ("Align Middle", "middle"),
+                    ("Align Bottom", "bottom"),
+                ] {
+                    mi(ui, app, l, "arrange.alignObjects", json!({"value": v}));
+                }
+            });
+            // Two objects go to the edges of the margins or the page; more, between the outer two.
+            let several = doc4me_engine::cmd::objects::picked_objects(&app.session).len() > 2;
+            let to = if several { "selected" } else { to };
+            mi(ui, app, "Distribute Horizontally", "arrange.distribute", json!({"direction": "horizontal", "to": to}));
+            mi(ui, app, "Distribute Vertically", "arrange.distribute", json!({"direction": "vertical", "to": to}));
+        }
     });
 }
 
@@ -2452,9 +2475,15 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Show", None, app, |ui, app| {
         stack(ui, |ui| {
             let mut r = v.ruler;
-            if ui.checkbox(&mut r, tl!("Ruler")).changed() {
+            let ruler = ui.checkbox(&mut r, tl!("Ruler"));
+            if ruler.changed() {
                 let _ = app.run("view.ruler", json!({"value": r}));
             }
+            // Right-click: either ruler on its own.
+            ruler.context_menu(|ui| {
+                mi_check(ui, app, "Horizontal Ruler", v.ruler && v.ruler_horizontal, "view.rulerHorizontal", json!({}));
+                mi_check(ui, app, "Vertical Ruler", v.ruler && v.ruler_vertical, "view.rulerVertical", json!({}));
+            });
             let mut g = v.gridlines;
             if ui.checkbox(&mut g, tl!("Gridlines")).changed() {
                 let _ = app.run("view.gridlines", json!({"value": g}));
@@ -2496,10 +2525,11 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             small(ui, app, "zoomIn", Some("Zoom In"), "Zoom In", "view.zoomIn", json!({}), false);
             small(ui, app, "zoomOut", Some("Zoom Out"), "Zoom Out", "view.zoomOut", json!({}), false);
+            small(ui, app, "bookPages", Some("Book Pages"), "Book Pages", "view.bookPages", json!({}), v.multi_page && v.book_pages);
         });
         stack(ui, |ui| {
             small(ui, app, "onePage", Some("One Page"), "One Page", "view.onePage", json!({}), v.fit == "onePage");
-            small(ui, app, "multiplePages", Some("Multiple Pages"), "Multiple Pages", "view.multiplePages", json!({}), v.multi_page);
+            small(ui, app, "multiplePages", Some("Multiple Pages"), "Multiple Pages", "view.multiplePages", json!({}), v.multi_page && !v.book_pages);
             small(ui, app, "pageWidth", Some("Page Width"), "Page Width", "view.pageWidth", json!({}), v.fit == "pageWidth");
         });
     });

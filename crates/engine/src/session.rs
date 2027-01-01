@@ -107,6 +107,11 @@ pub struct ViewState {
     pub full_screen_view: bool,
     pub marks: bool,
     pub ruler: bool,
+    /// Which rulers show while `ruler` is on; both unless one was turned off on its own.
+    #[serde(default = "on")]
+    pub ruler_horizontal: bool,
+    #[serde(default = "on")]
+    pub ruler_vertical: bool,
     /// View › Show › Gridlines: the drawing grid over the page's text area (on screen only).
     pub gridlines: bool,
     /// View › Show › Text Boundaries: outline the text area inside the page margins (screen only).
@@ -146,6 +151,9 @@ pub struct ViewState {
     #[serde(default)]
     pub alt_text_pane: bool,
     pub multi_page: bool,
+    /// Multiple Pages laid out like an open book: the cover alone on the right, then facing pairs.
+    #[serde(default)]
+    pub book_pages: bool,
     /// One Page or Page Width was chosen last: keep one page per row when a typed or wheel zoom replaces the fit mode.
     #[serde(default)]
     pub single_column: bool,
@@ -243,6 +251,8 @@ impl Default for ViewState {
             full_screen_view: false,
             marks: false,
             ruler: true,
+            ruler_horizontal: true,
+            ruler_vertical: true,
             gridlines: false,
             text_boundaries: false,
             table_gridlines: true,
@@ -259,6 +269,7 @@ impl Default for ViewState {
             accessibility_pane: false,
             alt_text_pane: false,
             multi_page: false,
+            book_pages: false,
             single_column: false,
             fit: String::new(),
             web_width: default_web_width(),
@@ -2701,7 +2712,10 @@ impl Session {
                 // Selected ink stays selected: it was kept for the revision an edit would reach.
                 let rev = self.rev;
                 crate::cmd::draw::rekey_lasso(self, rev, rev);
-                self.also_selected.clear();
+                // Objects already lined up or evenly spaced stay picked for the next of these.
+                if !matches!(id, "arrange.alignObjects" | "arrange.distribute") {
+                    self.also_selected.clear();
+                }
             }
             Ok(_) => {}
             Err(e) => {
@@ -2822,7 +2836,9 @@ impl Session {
         // Outline view: collapsed headings follow edits; the caret stays where it shows.
         crate::cmd::outline::after_command(self, sel_before);
         // Extra selected objects last until something else is edited or selected.
-        if !matches!(id, "select.addObject" | "arrange.ungroup") && !spec.objects.is_some_and(|o| o.each) && (spec.mutates || self.sel != *sel_before)
+        if !matches!(id, "select.addObject" | "arrange.ungroup" | "arrange.alignObjects" | "arrange.distribute")
+            && !spec.objects.is_some_and(|o| o.each)
+            && (spec.mutates || self.sel != *sel_before)
         {
             self.also_selected.clear();
         }

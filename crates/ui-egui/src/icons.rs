@@ -1095,6 +1095,11 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.page(1.5, 4.0, 9.5, 16.0);
             pen.page(10.5, 4.0, 18.5, 16.0);
         }
+        "bookPages" => {
+            pen.page(10.5, 1.5, 17.0, 8.5);
+            pen.page(3.0, 10.0, 9.5, 18.0);
+            pen.page(10.5, 10.0, 17.0, 18.0);
+        }
         "pageWidth" => {
             pen.page(4.0, 2.0, 16.0, 18.0);
             pen.line_c(&[(1.5, 10.0), (18.5, 10.0)], a);

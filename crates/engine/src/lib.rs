@@ -31,6 +31,7 @@ mod session;
 pub mod speech;
 pub mod strict;
 pub mod thai_find;
+pub mod thai_marks;
 
 use std::collections::HashMap;
 

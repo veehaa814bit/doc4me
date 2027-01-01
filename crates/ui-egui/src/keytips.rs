@@ -676,6 +676,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("100%", "view.zoom100"),
             c("Zoom In", "view.zoomIn"),
             c("Zoom Out", "view.zoomOut"),
+            c("Book Pages", "view.bookPages"),
             c("One Page", "view.onePage"),
             c("Multiple Pages", "view.multiplePages"),
             c("Page Width", "view.pageWidth"),

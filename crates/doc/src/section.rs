@@ -884,6 +884,30 @@ pub struct SectionProps {
     /// The explicit `w:formProt` state, kept separately to preserve absent, true, and false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_prot: Option<bool>,
+    /// The section holds a page turned on its own (Rotate This Page), so turning it back takes
+    /// the whole section.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
+    /// The break this section starts with was put in by Rotate This Page, and what it replaced:
+    /// turning the page back takes it out again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_break: Option<TurnBreak>,
+}
+
+/// What a section break put in by Rotate This Page changed around it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TurnBreak {
+    /// Nothing: a paragraph ended there anyway.
+    Plain,
+    /// It split a paragraph that ran over two pages.
+    Split,
+    /// It took the place of a page break at the end of a paragraph.
+    Page,
+    /// It took the place of a page break inside a paragraph.
+    PageSplit,
+    /// It stands in a paragraph of its own, added after a table.
+    Added,
 }
 
 fn no_gap(v: &f32) -> bool {
@@ -934,6 +958,8 @@ impl Default for SectionProps {
             compare_title_page: CompareTitlePage::default(),
             form_unprotected: false,
             form_prot: None,
+            turned: false,
+            turn_break: None,
         }
     }
 }

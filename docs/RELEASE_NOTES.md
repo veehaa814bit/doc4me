@@ -7,6 +7,12 @@
 - A multilevel list's level can have its own number style, such as ก. or 1.1.1, and a whole list can use Thai digits.
 - Find and Replace can leave words you name untouched, suggest those words from the document, and match whole Thai words by dictionary. Both are off until you choose them.
 - File › New has a Thai external letter (หนังสือภายนอก).
+- Layout › Orientation › Rotate This Page turns only the page you are on. Choose it again to turn the page back.
+- With two or more objects selected, the Align menu can line them up with each other and space them evenly. Right-click an object to delete all selected objects, add text to a shape, or compress a picture.
+- View › Book Pages shows the cover alone and then facing pages. Each ruler can be shown on its own: right-click the Ruler box.
+- Right-click a table of contents or a table of figures to update only its page numbers and keep what you typed. Right-click a caption to renumber the captions or remove it.
+- A long table can repeat its caption at the top of each further page, as "Table 1 (continued)" or "ตารางที่ 1 (ต่อ)". Right-click the table and choose Repeat Caption on Next Page. It is off until you choose it.
+- AutoCorrect Options has a new choice for Thai: a vowel or tone mark typed over another replaces it. It is off by default.
 - A table row now splits across pages when one cell's text starts below the page's end, instead of moving over whole.
 - A STYLEREF field that finds no text now says "Error: no paragraph in this style."
 - Text pasted from a dark web page or program no longer comes out white on a white page. Doc4Me changes colours that can't be read where they land, and keeps colours that can.

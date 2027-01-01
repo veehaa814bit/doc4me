@@ -182,10 +182,12 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         doc
     };
     let with_fit;
-    let doc = if doc.fit_state.is_some() || doc.has_radio_controls() {
+    let doc = if doc.fit_state.is_some() || doc.has_radio_controls() || crate::turn::any(doc) || crate::continued::any(doc) {
         let mut d = doc.clone();
         crate::fit::put(&mut d)?;
         crate::radio::put(&mut d)?;
+        crate::turn::put(&mut d)?;
+        crate::continued::put(&mut d)?;
         with_fit = d;
         &with_fit
     } else {

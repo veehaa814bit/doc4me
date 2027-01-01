@@ -156,8 +156,12 @@ pub fn specs() -> Vec<CommandSpec> {
             })
         }),
         CommandSpec::new("insert.textFromFile", "Text from File", "Insert › Text › Object", |s, v| {
-            let path = p::req_str(v, "path")?;
-            let doc = crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?;
+            let doc = if let Some(data) = p::str(v, "data") {
+                let bytes = base64_decode(data).ok_or_else(|| CmdError::Params("bad base64 data".into()))?;
+                crate::io::open_bytes(p::str(v, "path").unwrap_or("file.txt"), &bytes).map_err(CmdError::Failed)?
+            } else {
+                crate::io::open_path(std::path::Path::new(p::req_str(v, "path")?)).map_err(CmdError::Failed)?
+            };
             let mut frag = doc.body_fragment();
             frag.radio_source = Some(0);
             // The file's header and footer ids mean nothing here: its sections link to ours.
@@ -169,7 +173,7 @@ pub fn specs() -> Vec<CommandSpec> {
             s.sel = Selection::caret(end);
             sel_result(s)
         })
-        .params(r#"{"path": string}"#),
+        .params(r#"{"path": string} | {"data": base64 (the file itself), "path"?: string (its name, for the format; default file.txt)}"#),
     ]
 }
 

@@ -152,7 +152,7 @@ fn movable_story(s: &Session, story: StoryRef) -> bool {
 }
 /// Charts and diagrams are not written back on save yet, so their size, position and wrapping stay
 /// as imported: they can be selected and deleted, not moved, resized or arranged.
-const FROZEN: &str = "charts and diagrams can't be moved or resized yet";
+pub(super) const FROZEN: &str = "charts and diagrams can't be moved or resized yet";
 /// `has_movable` for Size: charts and SmartArt Doc4Me can edit are laid out again at their
 /// new size.
 fn has_sizable(s: &Session) -> Option<&'static str> {
@@ -320,8 +320,16 @@ fn object_specs() -> Vec<CommandSpec> {
             let c = c;
             let size = |k: &str| p::f32(v, k).map(|x| x.clamp(1.0, 4000.0));
             let (nw, nh) = (size("width"), size("height"));
+            let keep_scale = p::bool(v, "keepScale").unwrap_or(false);
             with_obj(s, |o| {
                 if let InlineObject::Image { crop, w, h, float, .. } = o {
+                    // Keeping the scale, the size follows the visible part of the source.
+                    let was = *crop;
+                    let kept = |len: f32, lo: usize, hi: usize| {
+                        let to = len * (1.0 - c[lo] - c[hi]) / (1.0 - was[lo] - was[hi]).max(0.05);
+                        (keep_scale && c != was && to.is_finite()).then(|| to.clamp(1.0, 4000.0))
+                    };
+                    let (nw, nh) = (nw.or(kept(*w, 0, 2)), nh.or(kept(*h, 1, 3)));
                     // When resizing along with a crop, move a floating picture by the amount
                     // trimmed from its left/top edge so the visible part stays in place.
                     let full = |len: f32, lo: f32, hi: f32| len / (1.0 - lo - hi).max(0.05);
@@ -342,7 +350,7 @@ fn object_specs() -> Vec<CommandSpec> {
                 }
             })
         })
-        .params(r#"{"left"?, "top"?, "right"?, "bottom"? (fractions of the source 0–0.95; the two sides of an axis keep at least 5% between them), "width"?: pt, "height"?: pt (new display size in the same undo step; a floating picture also moves by what a left/top crop trims, so the visible part stays put)}"#)
+        .params(r#"{"left"?, "top"?, "right"?, "bottom"? (fractions of the source 0–0.95; the two sides of an axis keep at least 5% between them), "width"?: pt, "height"?: pt (new display size in the same undo step; a floating picture also moves by what a left/top crop trims, so the visible part stays put), "keepScale"?: bool (size the picture so what shows keeps its scale, instead of filling the old size; width and height win)}"#)
         .when(has_picture),
         // Kept for scripts written before every object had alt text: `object.altText` on a picture.
         CommandSpec::new("picture.altText", "Alt Text", "Picture Format › Accessibility", |s, v| {
@@ -427,10 +435,13 @@ fn object_specs() -> Vec<CommandSpec> {
         .params(r#"{"tolerance"?: 0..255}"#)
         .when(has_picture),
         CommandSpec::new("picture.compress", "Compress Pictures", "Picture Format › Adjust", |s, v| {
+            if ["ppi", "deleteCropped", "all"].iter().any(|k| v.get(k).is_some()) {
+                return super::object_sets::compress(s, v);
+            }
             let max = p::u64(v, "maxPixels").unwrap_or(1600).clamp(32, 20000) as u32;
             adjust(s, move |img| if img.width().max(img.height()) > max { img.resize(max, max, image::imageops::FilterType::Lanczos3) } else { img })
         })
-        .params(r#"{"maxPixels"?: n}"#)
+        .params(r#"{"maxPixels"?: n}, or {"ppi"?: 36–1200 (default 220: pixels per inch at the size shown), "deleteCropped"?: bool (default true), "all"?: bool (every picture in the document; default the selected one)} → {"pictures", "before", "after" (bytes), "ppi"}"#)
         .when(has_picture),
         CommandSpec::new("picture.reset", "Reset Picture", "Picture Format › Adjust", reset).when(has_picture),
         CommandSpec::new("picture.save", "Save as Picture", "Picture › Context Menu", save_picture)
@@ -817,7 +828,7 @@ fn has_text_box(s: &Session) -> Option<&'static str> {
     if text_box_target(s).is_some() { None } else { Some(NO_TEXT_BOX) }
 }
 
-fn is_text_box(s: &Session, id: u32) -> bool {
+pub(super) fn is_text_box(s: &Session, id: u32) -> bool {
     s.doc.parts.get(&id).is_some_and(|p| p.kind == doc4me_doc::PartKind::TextBox)
 }
 
@@ -1106,7 +1117,7 @@ pub fn min_size(o: &InlineObject) -> f32 {
 }
 
 /// Largest object offset or move, points.
-const MAX_OFFSET: f32 = 4000.0;
+pub(super) const MAX_OFFSET: f32 = 4000.0;
 
 /// Resize and/or move the selected object (dragging its frame or handles).
 fn bounds(s: &mut Session, v: &Value) -> CmdResult {
@@ -1618,8 +1629,18 @@ fn layout_options(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn unalign(s: &mut Session) -> Result<(), CmdError> {
-    use doc4me_doc::para::Anchor;
     let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
+    unalign_from(s, pos, &obj)
+}
+
+/// [`unalign`] for the object at `pos`.
+pub(super) fn unalign_at(s: &mut Session, pos: &Pos) -> Result<(), CmdError> {
+    let obj = s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).cloned().ok_or_else(|| CmdError::Failed("object vanished".into()))?;
+    unalign_from(s, pos.clone(), &obj)
+}
+
+fn unalign_from(s: &mut Session, pos: Pos, obj: &InlineObject) -> Result<(), CmdError> {
+    use doc4me_doc::para::Anchor;
     let Some((_, _, float)) = obj.frame() else { return Ok(()) };
     if float.h_align.is_none() && float.v_align.is_none() {
         return Ok(());
@@ -1816,7 +1837,7 @@ pub(crate) fn edit_obj(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)
     Ok(o)
 }
 
-fn edit_float(s: &mut Session, pos: &Pos, f: impl Fn(&mut Float)) -> Result<InlineObject, CmdError> {
+pub(super) fn edit_float(s: &mut Session, pos: &Pos, f: impl Fn(&mut Float)) -> Result<InlineObject, CmdError> {
     edit_obj(s, pos, |o| {
         let before = o.frame().map(|(_, _, f)| (f.spin(), f.is_bare_turn()));
         if let Some(float) = o.float_mut() {

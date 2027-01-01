@@ -117,6 +117,9 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"height": pt, "rule"?: "atLeast|exact"} (every row the selection covers, the caret's without one)"#)),
         t(CommandSpec::new("table.repeatHeader", "Repeat Header Rows", "Table Layout › Data", repeat_header)
             .params(r#"{"value"?: bool} (selected rows; repeated headers must form a prefix at the table's start)"#)),
+        CommandSpec::new("table.continuedCaption", "Repeat Caption on Next Page", "Table Layout › Data", continued_caption)
+            .params(r#"{"value"?: bool (default: the other way), "suffix"?: string (after the label and number; default "(ต่อ)" for a Thai caption, "(continued)" for others)} (the table at the caret, in the body text)"#)
+            .when(in_body_table),
         // Table Properties › Alt Text: the title (`w:tblCaption`) and description (`w:tblDescription`).
         t(CommandSpec::new("table.altText", "Alt Text", "Table Layout › Table › Properties", |s, v| {
             let (title, text) = (p::str(v, "title"), p::str(v, "text"));
@@ -1343,6 +1346,26 @@ fn split_table(s: &mut Session, _: &Value) -> CmdResult {
     s.doc.insert_block(story, &after.with_last(after.last() + 1), Block::Table(tail))?;
     s.sel = Selection::caret(Pos { story, path: after, off: 0 });
     sel_result(s)
+}
+
+fn in_body_table(s: &Session) -> Option<&'static str> {
+    let top = s.sel.focus.story == doc4me_doc::StoryRef::Body && cell(s).is_ok_and(|(tp, _, _)| tp.0.len() == 1);
+    if top { None } else { Some("the cursor isn't in a table") }
+}
+
+/// The caption above the table said again over each further page of it, or not any more.
+fn continued_caption(s: &mut Session, v: &Value) -> CmdResult {
+    let (tp, _, _) = cell(s)?;
+    let now = s.doc.table(s.sel.focus.story, &tp).and_then(|t| t.props.continued_caption.clone());
+    let suffix = match v.get("suffix") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(w)) => Some(w.chars().filter(|c| !c.is_control()).take(200).collect::<String>().trim().to_string()),
+        Some(_) => return Err(CmdError::Params("`suffix` must be text".into())),
+    };
+    let on = p::bool(v, "value").unwrap_or(suffix.is_some() || now.is_none());
+    let set = on.then(|| suffix.or(now).unwrap_or_default());
+    with_table(s, |t| t.props.continued_caption = set.clone())?;
+    Ok(json!({"on": set.is_some(), "suffix": set}))
 }
 
 fn repeat_header(s: &mut Session, v: &Value) -> CmdResult {

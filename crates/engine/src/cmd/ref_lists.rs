@@ -153,6 +153,64 @@ pub fn list_at(s: &Session, block: usize) -> Option<Kind> {
     [Kind::Figures, Kind::Tables].into_iter().find(|k| caption_list(s, *k).is_some_and(|(a, b, _)| (a..=b).contains(&block)))
 }
 
+/// The table of figures or tables the caret is in: its heading block, last block and field code.
+pub fn caption_list_at_caret(s: &Session) -> Option<(usize, usize, String)> {
+    let at = &s.sel.focus;
+    if at.story != StoryRef::Body || at.path.depth() != 0 {
+        return None;
+    }
+    let i = at.path.last();
+    // Back from the caret over the list's own blocks to its heading.
+    let mut head = i;
+    loop {
+        let p = s.doc.body.get(head)?.as_para()?;
+        if let Some(code) = citations::list_kind(p) {
+            let end = list_end(s, head);
+            return (code.starts_with("TOC \\c") && i <= end).then_some((head, end, code));
+        }
+        let part = p.props.style.as_deref() == Some(citations::ENTRY_STYLE) || continued::is_part(p, continued::LIST);
+        if !part || head == 0 {
+            return None;
+        }
+        head -= 1;
+    }
+}
+
+const NOT_IN_LIST: &str = "the caret is not in a table of figures or tables";
+
+fn in_caption_list(s: &Session) -> Option<&'static str> {
+    if caption_list_at_caret(s).is_some() { None } else { Some(NOT_IN_LIST) }
+}
+
+fn update_here(s: &mut Session, v: &Value) -> CmdResult {
+    let (head, end, code) = caption_list_at_caret(s).ok_or_else(|| CmdError::Disabled(NOT_IN_LIST.into()))?;
+    if !p::bool(v, "pagesOnly").unwrap_or(false) {
+        citations::update_generated_where(s, |k| k == code)?;
+        return sel_result(s);
+    }
+    let (keys, pages): (Vec<String>, Vec<String>) = citations::entries_for(s, &code)
+        .iter()
+        .map(|(t, _)| {
+            let page = t.rfind('\t').and_then(|i| t.get(i + 1..)).unwrap_or("").to_string();
+            (references::entry_key(t, "\t"), page)
+        })
+        .unzip();
+    let entry = |b: &Block| b.as_para().is_some_and(|p| p.props.style.as_deref() == Some(citations::ENTRY_STYLE));
+    let rows: Vec<usize> = (head + 1..=end).filter(|i| s.doc.body.get(*i).is_some_and(|b| entry(b))).collect();
+    references::set_entry_pages(s, &rows, &keys, &pages, "\t", &Default::default())?;
+    s.touch();
+    sel_result(s)
+}
+
+fn remove_here(s: &mut Session, _: &Value) -> CmdResult {
+    let (head, end, _) = caption_list_at_caret(s).ok_or_else(|| CmdError::Disabled(NOT_IN_LIST.into()))?;
+    for i in (head..=end).rev() {
+        s.doc.remove_block(StoryRef::Body, &Path::top(i))?;
+    }
+    s.clamp_selection();
+    sel_result(s)
+}
+
 /// The last block of the table of figures whose heading is block `head`.
 fn list_end(s: &Session, head: usize) -> usize {
     let in_list = |p: &Paragraph| p.props.style.as_deref() == Some(citations::ENTRY_STYLE) || continued::is_part(p, continued::LIST);
@@ -419,6 +477,12 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("references.list", "Table of Contents Settings", "References › Table of Contents", apply).params(
             r#"{"kind": "contents|figures|tables", "layout"?: "general|report" (report: the Thai academic report layout), "levels"?: 1-9 (contents), "leader"?: "dot|hyphen|underscore|none", "label"?: caption label (figures, tables), "show"?: "full|number|none" (each line: label and number, number only, neither), "columnHeading"?: bool (report layout: the caption label over the numbers), "insert"?: bool (default true: insert at the cursor when the document has none), "remove"?: bool} → the list's settings"#,
         ),
+        CommandSpec::new("references.updateListHere", "Update Table", "References › Captions", update_here)
+            .params(r#"{"pagesOnly"?: bool (only the page numbers; text typed into the entries stays)}  (the table of figures or tables the caret is in)"#)
+            .when(in_caption_list),
+        CommandSpec::new("references.removeListHere", "Delete Table", "References › Captions", remove_here)
+            .params(r#"{}  (the table of figures or tables the caret is in)"#)
+            .when(in_caption_list),
         CommandSpec::new("references.updateLists", "Update All", "References › Table of Contents", |s, _| {
             update_all(s)?;
             sel_result(s)

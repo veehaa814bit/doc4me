@@ -468,6 +468,16 @@ fn display(app: &mut WordApp, ui: &mut Ui) {
     if ui.checkbox(&mut ruler, tl!("Show rulers")).changed() {
         let _ = app.run("view.ruler", json!({"value": ruler}));
     }
+    ui.indent("which_rulers", |ui| {
+        let v = &app.session.view;
+        let (h, vert) = (v.ruler && v.ruler_horizontal, v.ruler && v.ruler_vertical);
+        for (label, on, id) in [("Horizontal Ruler", h, "view.rulerHorizontal"), ("Vertical Ruler", vert, "view.rulerVertical")] {
+            let mut on = on;
+            if ui.checkbox(&mut on, tl!(label)).changed() {
+                let _ = app.run(id, json!({"value": on}));
+            }
+        }
+    });
     numeral_picker(app, ui);
     default_zoom_picker(app, ui);
     ui.add_space(8.0);

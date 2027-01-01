@@ -64,8 +64,10 @@ list (author, source, license) is in ATTRIBUTION.md.
   ported from craft-docx and craft-wordmodel in the same repository and commit, and the tests in
   crates/docx/tests/parity from WordCraft's — MIT OR Apache-2.0.
 - QR codes (crates/engine/src/qr.rs, crates/ui-egui/src/qr.rs), picture watermarks, secrecy and
-  urgency marks, list level number styles, Thai find rules (crates/engine/src/thai_find.rs) and
-  turning single pages are ported from KhianKrub
+  urgency marks, list level number styles, Thai find rules (crates/engine/src/thai_find.rs),
+  turning single pages (rotate_page.rs), lining up and spacing selected objects (object_sets.rs),
+  book pages, replaced Thai marks (crates/engine/src/thai_marks.rs), table captions repeated on
+  further pages and the page-number updates of contents lists are ported from KhianKrub
   (https://github.com/chanonss/kruboffice-desktop, commit 412d050), Copyright the ArtCraft Team
   and WordCraft contributors, modifications Copyright 2026 Chanon Sarasuk, MIT OR Apache-2.0.
 

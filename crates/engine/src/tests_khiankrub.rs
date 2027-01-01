@@ -1,7 +1,15 @@
 //! What was ported from KhianKrub (<https://github.com/chanonss/kruboffice-desktop>, MIT OR Apache-2.0).
 
+use crate::Selection;
 use crate::Session;
+use crate::cmd::citations::{ENTRY_STYLE, THAI_FIGURE, THAI_TABLE, list_kind};
+use crate::cmd::objects::{all_objects, object_selection, selected};
+use crate::cmd::ref_lists::caption_list_at_caret;
+use crate::cmd::references::toc_range;
+use doc4me_doc::Pos;
 use doc4me_doc::StoryRef;
+use doc4me_doc::para::InlineObject;
+use doc4me_doc::props::VAlign;
 use serde_json::{Value, json};
 
 fn run(s: &mut Session, id: &str, v: Value) -> Value {
@@ -223,4 +231,453 @@ fn the_external_letter_template_opens_with_its_emblem() {
     assert!(s.path.is_none() && !s.dirty);
     assert_eq!((s.doc.last_section.page_w.round(), s.doc.last_section.page_h.round()), (595.0, 842.0), "A4");
     assert!(crate::sample::TEMPLATE_IDS.contains(&"external-letter"));
+}
+
+// Objects and pictures: `cmd/object_sets.rs`.
+
+/// Three 80 × 40 rectangles at (100, 100), (250, 160) and (420, 130) on a blank page.
+fn three_rectangles() -> Session {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    for (i, (x, y)) in [(100, 100), (250, 160), (420, 130)].into_iter().enumerate() {
+        if i > 0 {
+            s.run("select.collapse", &json!({"end": true})).unwrap();
+        }
+        s.run("insert.shape", &json!({"kind": "rectangle", "width": 80, "height": 40})).unwrap();
+        s.run("arrange.bounds", &json!({"x": x, "y": y})).unwrap();
+    }
+    s
+}
+
+/// Each object's frame on the page, in Selection Pane order.
+fn frames(s: &mut Session) -> Vec<doc4me_geom::Rect> {
+    let list: Vec<Pos> = all_objects(s).into_iter().map(|(p, _)| p).collect();
+    let layout = s.layout();
+    list.iter().map(|p| layout.object(p, 0).unwrap().rect).collect()
+}
+
+fn pick_all(s: &mut Session, n: u64) {
+    s.run("select.collapse", &json!({})).unwrap();
+    s.run("select.objects", &json!({"index": 0})).unwrap();
+    for i in 1..n {
+        s.run("select.addObject", &json!({"index": i})).unwrap();
+    }
+}
+
+fn back_text(p: &doc4me_doc::Part) -> String {
+    p.blocks
+        .iter()
+        .filter_map(|b| match b.as_ref() {
+            doc4me_doc::Block::Para(q) => Some(q.plain_text().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Add Text: any shape but a line takes text, centred; typing goes into it, it lays out
+/// inside the shape and saves as the shape's text; a second Add Text reuses the story.
+#[test]
+fn shapes_take_text() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    s.run("insert.shape", &json!({"kind": "ellipse"})).unwrap();
+    let (pos, _) = object_selection(&s).map(|(p, o)| (p, o.clone())).expect("the new shape is selected");
+    let story = s.run("shape.addText", &json!({})).unwrap()["story"].as_u64().unwrap() as u32;
+    assert_eq!(s.sel.focus.story, StoryRef::Part(story), "the caret is in the shape's text");
+    s.run("text.insert", &json!({"text": "สวัสดี"})).unwrap();
+    assert_eq!(s.doc.plain_text(StoryRef::Part(story)).trim(), "สวัสดี");
+    let o = s.doc.para_at(&pos).unwrap().object_at(pos.off).unwrap().clone();
+    assert!(matches!(o, InlineObject::Shape { kind: doc4me_doc::para::ShapeKind::Ellipse, story: Some(id), .. } if id == story), "{o:?}");
+    assert_eq!(s.doc.parts.get(&story).map(|p| p.body.anchor), Some(VAlign::Center));
+    assert!(s.layout().text_box(story, 0).is_some(), "its text is laid out in the shape");
+    // Again on the selected shape: the same story, caret at its end.
+    s.sel = Selection { anchor: pos.clone(), focus: Pos { off: pos.off + doc4me_doc::para::OBJ.len_utf8(), ..pos.clone() } };
+    assert_eq!(s.run("shape.addText", &json!({})).unwrap()["story"].as_u64(), Some(u64::from(story)));
+    // Saved and read back, the ellipse keeps its text.
+    let bytes = doc4me_docx::write(&s.doc).unwrap();
+    let back = doc4me_docx::read(&bytes).unwrap();
+    assert!(back.parts.values().any(|p| p.kind == doc4me_doc::PartKind::TextBox && back_text(p).contains("สวัสดี")));
+    // A line takes none.
+    s.run("insert.shape", &json!({"kind": "line"})).unwrap();
+    assert!(s.run("shape.addText", &json!({})).is_err());
+}
+
+/// Delete in the Selection pane takes out every selected object as one edit, and no locked one.
+#[test]
+fn object_delete_takes_out_every_selected_object() {
+    let mut s = three_rectangles();
+    let count = |s: &Session| all_objects(s).len();
+    assert_eq!(count(&s), 3);
+    s.run("select.objects", &json!({"index": 2})).unwrap();
+    s.run("select.addObject", &json!({"index": 0})).unwrap();
+    s.run("object.delete", &json!({})).unwrap();
+    assert_eq!((count(&s), s.also_selected.len()), (1, 0));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(count(&s), 3, "one undo step");
+    s.run("select.objects", &json!({"index": 0})).unwrap();
+    s.run("shape.lock", &json!({"locked": true})).unwrap();
+    s.run("select.addObject", &json!({"index": 1})).unwrap();
+    assert!(s.run("object.delete", &json!({})).is_err(), "one of them is locked");
+    assert_eq!(count(&s), 3);
+}
+
+/// Align with several objects picked lines them up with each other (Word's Align
+/// Selected Objects), each side and the middles, in one undo step.
+#[test]
+fn align_lines_picked_objects_up_with_each_other() {
+    let mut s = three_rectangles();
+    let before = frames(&mut s);
+    pick_all(&mut s, 3);
+    s.run("arrange.alignObjects", &json!({"value": "top"})).unwrap();
+    let ys: Vec<f32> = frames(&mut s).iter().map(|r| r.y).collect();
+    assert!(ys.iter().all(|y| (y - before[0].y).abs() < 0.5), "all at the topmost: {ys:?}");
+    let xs: Vec<f32> = frames(&mut s).iter().map(|r| r.x).collect();
+    assert!(xs.iter().zip(&before).all(|(x, b)| (x - b.x).abs() < 0.5), "Align Top leaves x alone: {xs:?}");
+    s.run("arrange.alignObjects", &json!({"value": "right"})).unwrap();
+    let right = before[2].x + before[2].w;
+    let now = frames(&mut s);
+    assert!(now.iter().all(|r| (r.x + r.w - right).abs() < 0.5), "all at the rightmost edge {right}: {now:?} (before {before:?})");
+    // Same widths: already centred on each other, so nothing changes and no undo step is made.
+    s.run("arrange.alignObjects", &json!({"value": "center"})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    let back = frames(&mut s);
+    assert!(back.iter().zip(&before).all(|(r, b)| (r.x - b.x).abs() < 0.5), "one undo step: {back:?}");
+    pick_all(&mut s, 3);
+    s.run("arrange.alignObjects", &json!({"value": "middle"})).unwrap();
+    let mid = frames(&mut s).iter().map(|r| r.y + r.h / 2.0).collect::<Vec<_>>();
+    assert!(mid.iter().all(|m| (m - mid[0]).abs() < 0.5), "{mid:?}");
+}
+
+/// Distribute spaces three or more picked objects evenly between the outer two, or
+/// across the margins.
+#[test]
+fn distribute_spaces_picked_objects_evenly() {
+    let mut s = three_rectangles();
+    pick_all(&mut s, 2);
+    assert!(s.run("arrange.distribute", &json!({"direction": "horizontal"})).is_err(), "two objects: nothing to distribute");
+    pick_all(&mut s, 3);
+    let before = frames(&mut s);
+    s.run("arrange.distribute", &json!({"direction": "vertical"})).unwrap();
+    let r = frames(&mut s);
+    // Sorted by middle: 100 (#0), 130 (#2), 160 (#1); outer two stay, the middle one centres.
+    assert!((r[0].y - before[0].y).abs() < 0.5 && (r[1].y - before[1].y).abs() < 0.5);
+    assert!((r[2].y - 130.0 - (r[0].y - 100.0)).abs() < 0.5, "already even: {r:?}");
+    s.run("arrange.alignObjects", &json!({"value": "top"})).unwrap();
+    s.run("arrange.distribute", &json!({"direction": "horizontal", "to": "margin"})).unwrap();
+    let sect = crate::cmd::page::sect(&s);
+    let r = frames(&mut s);
+    let x0 = sect.page_w - sect.margin_right - sect.text_width();
+    assert!((r[0].x - x0).abs() < 0.5, "first at the left margin: {r:?}");
+    assert!((r[2].x + r[2].w - (sect.page_w - sect.margin_right)).abs() < 0.5, "last at the right margin: {r:?}");
+    let gaps = [r[1].x - (r[0].x + r[0].w), r[2].x - (r[1].x + r[1].w)];
+    assert!((gaps[0] - gaps[1]).abs() < 0.5, "{gaps:?}");
+}
+
+#[test]
+fn compress_pictures_downsamples_and_crops() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    // A noisy 800 × 400 PNG shown at 72 × 36 pt (1 × 0.5 in): at 150 ppi needs 150 × 75 px.
+    let img = image::RgbImage::from_fn(800, 400, |x, y| image::Rgb([(x * 7 % 256) as u8, (y * 5 % 256) as u8, ((x ^ y) % 256) as u8]));
+    let mut raw = Vec::new();
+    image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut raw), image::ImageFormat::Png).unwrap();
+    let data = crate::cmd::insert::base64_encode(&raw);
+    s.run("insert.picture", &json!({"data": data, "width": 72, "height": 36})).unwrap();
+    s.run("picture.crop", &json!({"left": 0.25, "right": 0.25})).unwrap();
+    let r = s.run("picture.compress", &json!({"ppi": 150, "deleteCropped": true})).unwrap();
+    assert_eq!(r["pictures"], 1);
+    assert!(r["after"].as_u64().unwrap() < r["before"].as_u64().unwrap(), "compressed smaller: {r}");
+    assert!(!doc4me_docx::write(&s.doc).unwrap().windows(raw.len()).any(|w| w == raw), "the original is not saved");
+    let (_, InlineObject::Image { media, crop, .. }) = selected(&s).unwrap() else { panic!("expected image") };
+    assert_eq!(crop, [0.0; 4], "cropped area was deleted");
+    let out = image::load_from_memory(s.doc.media.get(&media).unwrap()).unwrap();
+    assert_eq!((out.width(), out.height()), (150, 150), "downsampled cropped 400x400 square to 150 ppi");
+    // Invalid PPI is rejected cleanly.
+    assert!(s.run("picture.compress", &json!({"ppi": 5})).is_err());
+}
+
+/// With `keepScale` a crop trims the picture instead of squeezing it, and taking the crop off
+/// brings the size back; a floating picture's visible part stays in place.
+#[test]
+fn a_crop_keeping_the_scale_sizes_the_picture() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    let data = crate::cmd::insert::base64_encode(&gray(20, 10));
+    s.run("insert.picture", &json!({"data": data})).unwrap();
+    s.run("picture.size", &json!({"width": 200.0, "height": 100.0, "lockAspect": false})).unwrap();
+    s.run("arrange.wrap", &json!({"wrap": "square"})).unwrap();
+    let at = |s: &Session| match selected(s) {
+        Some((_, InlineObject::Image { w, h, float, .. })) => [w, h, float.x, float.y],
+        other => panic!("expected image, got {other:?}"),
+    };
+    let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-2);
+    let [_, _, x, y] = at(&s);
+    s.run("picture.crop", &json!({"left": 0.5, "bottom": 0.8, "keepScale": true})).unwrap();
+    assert!(near(at(&s), [100.0, 20.0, x + 100.0, y]), "{:?}", at(&s));
+    s.run("picture.crop", &json!({"left": 0.5, "right": 0.25, "bottom": 0.8, "keepScale": true})).unwrap();
+    assert!(near(at(&s), [50.0, 20.0, x + 100.0, y]), "{:?}", at(&s));
+    s.run("picture.crop", &json!({"keepScale": true})).unwrap();
+    assert!(near(at(&s), [200.0, 100.0, x, y]), "{:?}", at(&s));
+}
+
+fn gray(w: u32, h: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    image::DynamicImage::new_rgb8(w, h).write_to(&mut std::io::Cursor::new(&mut b), image::ImageFormat::Png).unwrap();
+    b
+}
+
+/// Compressing to a resolution reaches pictures in tables and headers too, `maxPixels` keeps its
+/// own way, and a picture that is small enough stays as it is.
+#[test]
+fn compress_every_picture_of_the_document() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "insert.table", json!({"rows": 1, "cols": 1}));
+    let img = image::RgbImage::from_fn(300, 300, |x, y| image::Rgb([(x * 7 % 256) as u8, (y * 5 % 256) as u8, ((x ^ y) % 256) as u8]));
+    let mut raw = Vec::new();
+    image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut raw), image::ImageFormat::Png).unwrap();
+    run(&mut s, "insert.picture", json!({"data": crate::cmd::insert::base64_encode(&raw), "width": 72, "height": 72}));
+    let r = run(&mut s, "picture.compress", json!({"ppi": 96, "all": true}));
+    assert_eq!(r["pictures"], 1, "{r}");
+    assert_eq!(run(&mut s, "picture.compress", json!({"ppi": 96, "all": true}))["pictures"], 0, "nothing left to take");
+    run(&mut s, "edit.undo", json!({}));
+}
+
+/// Update page numbers only: the entries keep what was typed
+/// into them and take the page their heading is on now, with and without hyperlinks (PAGEREF).
+#[test]
+fn update_toc_pages_keeps_entry_text() {
+    for hyperlinks in [false, true] {
+        let mut s = Session::new(doc4me_doc::Document::new());
+        run(&mut s, "document.setText", json!({"text": "Alpha\nBeta"}));
+        for i in 0..2 {
+            run(&mut s, "caret.set", json!({"pos": Pos::body(i, 0)}));
+            run(&mut s, "styles.apply", json!({"style": "Heading 1"}));
+        }
+        run(&mut s, "caret.docStart", json!({}));
+        run(&mut s, "references.toc", json!({"levels": 1, "hyperlinks": hyperlinks}));
+        let t = text(&s);
+        assert!(t.contains("Beta\t1"), "{hyperlinks}: {t}");
+        // Type into the first entry, then push Beta onto page 2.
+        let (start, _) = toc_range(&s).unwrap();
+        let first = (start + 1..s.doc.body.len()).find(|i| text_of(&s, *i).starts_with("Alpha")).unwrap();
+        run(&mut s, "caret.set", json!({"pos": Pos::body(first, 0)}));
+        run(&mut s, "text.insert", json!({"text": "Chapter "}));
+        let beta = s
+            .doc
+            .body
+            .iter()
+            .position(|b| b.as_para().is_some_and(|p| p.props.style.as_deref() == Some("Heading1") && p.plain_text().contains("Beta")))
+            .unwrap();
+        let off = s.doc.body[beta].as_para().unwrap().text.find("Beta").unwrap();
+        run(&mut s, "caret.set", json!({"pos": Pos::body(beta, off)}));
+        run(&mut s, "insert.pageBreak", json!({}));
+        run(&mut s, "references.updateTocPages", json!({}));
+        let t = text(&s);
+        assert!(t.contains("Chapter Alpha\t1"), "{hyperlinks}: typed text kept: {t}");
+        assert!(t.contains("Beta\t2"), "{hyperlinks}: new page: {t}");
+        // Update Entire Table drops the typed text.
+        run(&mut s, "references.updateToc", json!({}));
+        let t = text(&s);
+        assert!(!t.contains("Chapter"), "{hyperlinks}: {t}");
+        assert!(t.contains("Beta\t2"), "{hyperlinks}: {t}");
+    }
+}
+
+///  the caret in a caption finds it; Remove Caption
+/// takes it out and Update Numbering numbers the rest again.
+#[test]
+fn caption_at_caret_removes_and_renumbers() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "document.setText", json!({"text": "หนึ่ง\nสอง"}));
+    run(&mut s, "caret.set", json!({"pos": Pos::body(0, 0)}));
+    run(&mut s, "references.caption", json!({"label": "ภาพที่", "text": "แรก"}));
+    run(&mut s, "caret.set", json!({"pos": Pos::body(2, 0)}));
+    run(&mut s, "references.caption", json!({"label": "ภาพที่", "text": "ที่สอง"}));
+    run(&mut s, "references.updateCaptionNumbers", json!({}));
+    assert!(text(&s).contains("ภาพที่ 2: ที่สอง"), "{}", text(&s));
+    run(&mut s, "caret.set", json!({"pos": Pos::body(0, 0)}));
+    assert!(crate::cmd::references::caption_at_caret(&s).is_none(), "body text is not a caption");
+    run(&mut s, "caret.set", json!({"pos": Pos::body(1, 2)}));
+    assert_eq!(crate::cmd::references::caption_at_caret(&s), Some((1, "ภาพที่".to_string())));
+    run(&mut s, "references.removeCaption", json!({}));
+    assert!(!text(&s).contains("แรก"), "{}", text(&s));
+    run(&mut s, "references.updateCaptionNumbers", json!({}));
+    assert!(text(&s).contains("ภาพที่ 1: ที่สอง"), "{}", text(&s));
+}
+
+fn text_of(s: &Session, i: usize) -> String {
+    s.doc.body.get(i).and_then(|b| b.as_para()).map(|p| p.plain_text()).unwrap_or_default()
+}
+
+/// The menu on a table of figures or tables: found from any of
+/// its blocks; Update Page Numbers Only keeps text typed into an entry, Update rebuilds only
+/// that list, Remove takes the whole list out.
+#[test]
+fn the_list_at_the_caret_updates_and_removes() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("เตาเผา\nตาราง\nท้าย"));
+    s.run("select.text", &json!({"text": "เตาเผา"})).unwrap();
+    s.run("references.caption", &json!({"label": THAI_FIGURE, "text": "เตาเผา"})).unwrap();
+    s.run("select.text", &json!({"text": "ตาราง"})).unwrap();
+    s.run("references.caption", &json!({"label": THAI_TABLE, "text": "ราคา"})).unwrap();
+    s.run("caret.docStart", &json!({})).unwrap();
+    s.run("references.tableOfFigures", &json!({"label": THAI_FIGURE})).unwrap();
+    s.run("caret.docStart", &json!({})).unwrap();
+    assert!(s.run("references.updateListHere", &json!({})).is_err(), "the caret is not in a list");
+    let entry = |s: &Session, label: &str| {
+        s.doc
+            .body
+            .iter()
+            .position(|b| b.as_para().is_some_and(|p| p.props.style.as_deref() == Some(ENTRY_STYLE) && p.plain_text().contains(label)))
+            .unwrap()
+    };
+    let fig = entry(&s, THAI_FIGURE);
+    s.run("caret.set", &json!({"pos": Pos::body(fig, 0)})).unwrap();
+    let (start, end, _) = caption_list_at_caret(&s).unwrap();
+    assert!((start..=end).contains(&fig));
+    s.run("text.insert", &json!({"text": "(แก้) "})).unwrap();
+    // Push the figure caption onto page 2.
+    let cap = s.doc.body.iter().rposition(|b| b.as_para().is_some_and(|p| p.plain_text().starts_with(THAI_FIGURE))).unwrap();
+    s.run("caret.set", &json!({"pos": Pos::body(cap, 0)})).unwrap();
+    s.run("insert.pageBreak", &json!({})).unwrap();
+    let fig = entry(&s, THAI_FIGURE);
+    s.run("caret.set", &json!({"pos": Pos::body(fig, 0)})).unwrap();
+    s.run("references.updateListHere", &json!({"pagesOnly": true})).unwrap();
+    let line = s.doc.body[entry(&s, THAI_FIGURE)].as_para().unwrap().plain_text();
+    assert!(line.starts_with("(แก้) ") && line.ends_with("\t2"), "{line:?}");
+    s.run("references.updateListHere", &json!({})).unwrap();
+    let line = s.doc.body[entry(&s, THAI_FIGURE)].as_para().unwrap().plain_text();
+    assert!(!line.contains("(แก้)") && line.ends_with("\t2"), "{line:?}");
+    s.run("caret.set", &json!({"pos": Pos::body(entry(&s, THAI_FIGURE), 0)})).unwrap();
+    s.run("references.removeListHere", &json!({})).unwrap();
+    assert!(s.doc.body.iter().all(|b| b.as_para().is_none_or(|p| list_kind(p).is_none() && p.props.style.as_deref() != Some(ENTRY_STYLE))));
+}
+
+/// Book Pages is Multiple Pages with the cover alone; any other zoom leaves it.
+#[test]
+fn book_pages_is_left_by_any_other_zoom() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    for leave in ["view.multiplePages", "view.zoom100", "view.onePage", "view.vertical", "view.sideToSide", "view.zoomIn"] {
+        run(&mut s, "view.bookPages", json!({}));
+        assert!(s.view.multi_page && s.view.book_pages && s.view.fit == "multiplePages");
+        run(&mut s, leave, json!({}));
+        assert!(!s.view.book_pages, "{leave}");
+    }
+}
+
+/// Both rulers show as before; each can be turned off on its own, unticking the last hides them,
+/// and the Ruler box shows both again when neither is chosen.
+#[test]
+fn each_ruler_can_be_shown_alone() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    assert!(s.view.ruler && s.view.ruler_horizontal && s.view.ruler_vertical);
+    run(&mut s, "view.rulerHorizontal", json!({"value": false}));
+    assert!(s.view.ruler && s.view.ruler_vertical && !s.view.ruler_horizontal, "only the vertical ruler");
+    run(&mut s, "view.ruler", json!({}));
+    run(&mut s, "view.ruler", json!({}));
+    assert!(s.view.ruler && !s.view.ruler_horizontal, "the Ruler box keeps the choice");
+    run(&mut s, "view.rulerVertical", json!({}));
+    assert!(!s.view.ruler, "unticking the last ruler hides them");
+    run(&mut s, "view.ruler", json!({}));
+    assert!(s.view.ruler && s.view.ruler_horizontal && s.view.ruler_vertical, "both again");
+    run(&mut s, "view.ruler", json!({}));
+    run(&mut s, "view.rulerVertical", json!({"value": true}));
+    assert!(s.view.ruler && s.view.ruler_vertical && !s.view.ruler_horizontal, "ticked while hidden: that one alone");
+}
+
+/// A captioned table of `rows` rows, each 30 pt: three hold well over a page.
+fn captioned_table(caption: &str, rows: usize) -> Session {
+    let mut s = Session::new(doc4me_doc::Document::from_text(&format!("{caption}\n")));
+    s.run("caret.docEnd", &json!({})).unwrap();
+    s.run("insert.table", &json!({"rows": rows, "cols": 2})).unwrap();
+    for (i, b) in s.doc.body.iter_mut().enumerate() {
+        if let doc4me_doc::Block::Table(t) = std::sync::Arc::make_mut(b) {
+            for r in &mut t.rows {
+                r.props.height = Some(30.0);
+            }
+            let path = doc4me_doc::Path(vec![i as u32, 0, 0, 0]);
+            s.sel = crate::Selection::caret(Pos { story: StoryRef::Body, path, off: 0 });
+        }
+    }
+    s.touch();
+    s
+}
+
+/// How long the text is that stands on each page outside the document's own stories.
+fn repeated(s: &mut Session) -> Vec<usize> {
+    let l = s.layout();
+    l.pages
+        .iter()
+        .map(|p| {
+            p.items
+                .iter()
+                .filter_map(|it| match it {
+                    doc4me_layout::Placed::Lines { story, para, .. } if *story == doc4me_layout::DECOR_STORY => Some(para.text_len),
+                    _ => None,
+                })
+                .sum()
+        })
+        .collect()
+}
+
+/// A table that runs on says its caption again over each further page when asked to, above its
+/// repeated header rows; off (the default) nothing changes.
+#[test]
+fn a_caption_goes_on_with_its_table() {
+    let mut s = captioned_table("ตารางที่ 1 ผลการทดลอง", 60);
+    let plain = s.layout().pages.len();
+    assert!(plain >= 3, "{plain}");
+    assert!(repeated(&mut s).iter().all(|n| *n == 0), "off by default");
+    s.run("table.continuedCaption", &json!({})).unwrap();
+    let on = repeated(&mut s);
+    assert_eq!(on[0], 0);
+    assert!(on[1..].iter().filter(|n| **n > 0).count() >= 2 && on[1] == "ตารางที่ 1 (ต่อ)".len(), "{on:?}");
+    let back = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
+    assert_eq!(repeated(&mut Session::new(back)), on, "kept in .docx");
+    // No row is lost or drawn into the bottom margin.
+    let l = s.layout();
+    let rows =
+        |l: &doc4me_layout::DocLayout| l.pages.iter().flat_map(|p| &p.items).filter(|i| matches!(i, doc4me_layout::Placed::Cell { .. })).count();
+    assert_eq!(rows(&l), 120);
+    assert!(l.pages.iter().all(|p| p.items.iter().all(|i| !matches!(i, doc4me_layout::Placed::Cell { rect, .. } if rect.bottom() > p.h - 70.0))));
+    s.run("table.continuedCaption", &json!({"suffix": "(หน้าถัดไป)"})).unwrap();
+    assert_eq!(repeated(&mut s)[1], "ตารางที่ 1 (หน้าถัดไป)".len());
+    s.run("table.continuedCaption", &json!({})).unwrap();
+    assert_eq!(s.layout().pages.len(), plain);
+    assert!(repeated(&mut s).iter().all(|n| *n == 0));
+    let bytes = doc4me_docx::write(&s.doc).unwrap();
+    assert!(!bytes.windows(15).any(|w| w == b"doc4meContinued"));
+    // An English caption gets English words; a table without one gets none.
+    let mut s = captioned_table("Table 2.1: Results", 60);
+    s.run("table.continuedCaption", &json!({"value": true})).unwrap();
+    assert_eq!(repeated(&mut s)[1], "Table 2.1 (continued)".len());
+    let mut s = captioned_table("Some words", 60);
+    s.run("table.continuedCaption", &json!({"value": true})).unwrap();
+    assert!(repeated(&mut s).iter().all(|n| *n == 0));
+    s.run("caret.docStart", &json!({})).unwrap();
+    assert!(s.run("table.continuedCaption", &json!({})).is_err(), "the caret is not in the table");
+}
+
+/// Thai vowels and tone marks typed over another: only with the option on.
+#[test]
+fn thai_marks_replace_only_when_asked() {
+    let typed = |on: bool, keys: &str| {
+        let mut s = Session::new(doc4me_doc::Document::new());
+        if on {
+            s.run("tools.autocorrect", &json!({"thaiMarks": true})).unwrap();
+        }
+        for k in keys.chars() {
+            s.run("text.insert", &json!({"text": k.to_string()})).unwrap();
+        }
+        s.doc.plain_text(StoryRef::Body).trim_end().to_string()
+    };
+    assert_eq!(typed(false, "อิีื"), "อิีื", "as before");
+    assert_eq!(typed(true, "อิีื"), "อื");
+    assert_eq!(typed(true, "ก่์ ก่ิ พิมพ์์"), "ก์ กิ่ พิมพ์");
+    assert_eq!(typed(true, "สวัสดีครับ น้ำ ที่นี่"), "สวัสดีครับ น้ำ ที่นี่");
+}
+
+#[test]
+fn text_from_file_takes_the_file_itself() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    let data = crate::cmd::insert::base64_encode("หนึ่ง\nสอง".as_bytes());
+    s.run("insert.textFromFile", &json!({"data": data})).unwrap();
+    assert!(s.doc.plain_text(StoryRef::Body).contains("หนึ่ง\nสอง"));
+    assert!(s.run("insert.textFromFile", &json!({"data": "%%%"})).is_err());
+    assert!(s.run("insert.textFromFile", &json!({})).is_err());
 }

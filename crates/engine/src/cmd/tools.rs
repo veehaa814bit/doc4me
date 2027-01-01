@@ -110,6 +110,9 @@ pub struct AutoCorrectPrefs {
     pub heading_styles: bool,
     /// Add a period with double-space.
     pub double_space_period: bool,
+    /// A Thai vowel, tone mark or sign typed on a consonant that has one of its kind replaces it
+    /// ([`crate::thai_marks`]).
+    pub thai_marks: bool,
     /// Undoing an automatic sentence capital adds the abbreviation before it to the exceptions.
     pub auto_add_first_letter: bool,
     /// Undoing a TWo INitial CApitals fix adds the word to its exceptions.
@@ -150,6 +153,7 @@ impl Default for AutoCorrectPrefs {
             tab_indent: false,
             heading_styles: false,
             double_space_period: false,
+            thai_marks: false,
             auto_add_first_letter: true,
             auto_add_initial_caps: true,
             entries: Vec::new(),
@@ -300,6 +304,7 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
         ("tabIndent", &mut ac.tab_indent),
         ("headingStyles", &mut ac.heading_styles),
         ("doubleSpacePeriod", &mut ac.double_space_period),
+        ("thaiMarks", &mut ac.thai_marks),
         ("autoAddFirstLetter", &mut ac.auto_add_first_letter),
         ("autoAddInitialCaps", &mut ac.auto_add_initial_caps),
     ] {
@@ -380,6 +385,7 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
         "tabIndent": ac.tab_indent,
         "headingStyles": ac.heading_styles,
         "doubleSpacePeriod": ac.double_space_period,
+        "thaiMarks": ac.thai_marks,
         "autoAddFirstLetter": ac.auto_add_first_letter,
         "autoAddInitialCaps": ac.auto_add_initial_caps,
         "initialCapsExceptions": INITIAL_CAPS_EXCEPTIONS.iter().map(ToString::to_string).chain(ac.initial_caps_exceptions.iter().cloned()).collect::<Vec<_>>(),
@@ -461,7 +467,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("tools.autocorrect", "AutoCorrect Options", "File › Options › Proofing", autocorrect_options)
             .params(
-                r#"{"enabled"?: bool (all of AutoCorrect), "replaceText"|"capSentences"|"capCells"|"capDays"|"smartQuotes"|"fractions"|"ordinals"|"dashes"|"links"|"bullets"|"numbering"|"borderLines"?: bool, "autoFormat"?: {"headings"|"lists"|"bullets"|"otherStyles"|"quotes"|"ordinals"|"fractions"|"dashes"|"emphasis"|"links"|"preserveStyles"?: bool} (the AutoFormat tab), "add"?: {"from": string, "to": string} (adds or replaces an entry), "delete"?: string (an entry's "from", built in or added), "twoInitialCaps"|"capsLock"?: bool, "boldItalic"?: bool (*bold* and _italic_ with real formatting; default false), "tabIndent"?: bool (set left- and first-indent with tabs and backspaces; default false), "headingStyles"?: bool (a short line and two Enters make a heading; default false), "doubleSpacePeriod"?: bool (default false), "autoAddFirstLetter"|"autoAddInitialCaps"?: bool (undoing an automatic capital adds an exception; default true), "addException"?: string, "deleteException"?: string, "addInitialCapsException"?: string (keeps TWo INitial CApitals, like "IDs"), "deleteInitialCapsException"?: string} → options, entries and exceptions"#,
+                r#"{"enabled"?: bool (all of AutoCorrect), "replaceText"|"capSentences"|"capCells"|"capDays"|"smartQuotes"|"fractions"|"ordinals"|"dashes"|"links"|"bullets"|"numbering"|"borderLines"?: bool, "autoFormat"?: {"headings"|"lists"|"bullets"|"otherStyles"|"quotes"|"ordinals"|"fractions"|"dashes"|"emphasis"|"links"|"preserveStyles"?: bool} (the AutoFormat tab), "add"?: {"from": string, "to": string} (adds or replaces an entry), "delete"?: string (an entry's "from", built in or added), "twoInitialCaps"|"capsLock"?: bool, "boldItalic"?: bool (*bold* and _italic_ with real formatting; default false), "tabIndent"?: bool (set left- and first-indent with tabs and backspaces; default false), "headingStyles"?: bool (a short line and two Enters make a heading; default false), "doubleSpacePeriod"?: bool (default false), "thaiMarks"?: bool (a Thai vowel or tone mark typed over another replaces it; default false), "autoAddFirstLetter"|"autoAddInitialCaps"?: bool (undoing an automatic capital adds an exception; default true), "addException"?: string, "deleteException"?: string, "addInitialCapsException"?: string (keeps TWo INitial CApitals, like "IDs"), "deleteInitialCapsException"?: string} → options, entries and exceptions"#,
             )
             .pure(),
         CommandSpec::new("tools.smartTags", "AutoCorrect Options", "File › Options › Proofing", smart_tags_options)
@@ -834,6 +840,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("view.vertical", "Vertical", "View › Page Movement", |s, _| {
             s.view.multi_page = false;
+            s.view.book_pages = false;
             s.view.single_column = true;
             s.view.fit.clear();
             Ok(json!({"pageMovement": "vertical"}))
@@ -841,6 +848,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("view.sideToSide", "Side to Side", "View › Page Movement", |s, _| {
             s.view.multi_page = true;
+            s.view.book_pages = false;
             s.view.single_column = false;
             s.view.fit = "multiplePages".into();
             Ok(json!({"pageMovement": "sideToSide"}))
