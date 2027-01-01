@@ -79,6 +79,7 @@ pub mod dialogs_style;
 pub mod dialogs_table_style;
 pub mod dialogs_templates;
 pub mod dialogs_tools;
+pub mod dialogs_watermark;
 pub mod dialogs_wphelp;
 pub mod dictate;
 mod doc_windows;
@@ -94,6 +95,7 @@ pub mod file_browser;
 mod file_dialogs;
 pub mod font_download;
 mod font_notice;
+mod font_pins;
 pub mod form_fields;
 pub mod format_panes;
 pub mod frame;
@@ -123,6 +125,7 @@ pub mod object_pane;
 pub mod objects;
 pub mod online_pictures;
 pub mod options;
+mod options_search;
 pub mod panes;
 mod paste_keys;
 pub mod paste_picture;
@@ -134,6 +137,7 @@ pub mod print_page;
 pub mod printer_options;
 pub mod printer_papers;
 pub mod printing;
+mod qr;
 pub mod read_aloud;
 mod recent_files;
 mod revision_tip;
@@ -145,6 +149,7 @@ mod ruler_tabs;
 pub mod screen_clip;
 mod screen_glyphs;
 pub mod scroll;
+pub mod selection_pane;
 mod shape_gradient;
 mod shape_line;
 mod shape_menu;
@@ -179,6 +184,9 @@ pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, SaveTypes, open_filt
 /// background picture rather than to be inserted.
 pub const PAGE_PICTURE_INBOX: &str = "page-picture/";
 
+/// The same for a picture picked for the open dialog: a QR code's logo, a watermark.
+pub const DIALOG_PICTURE_INBOX: &str = "dialog-picture/";
+
 /// Platform services injected by the host (file dialogs, file I/O).
 #[derive(Default)]
 pub struct Services {
@@ -192,6 +200,9 @@ pub struct Services {
     /// sender counts as cancelled. An `Err` says no system dialog could be shown, and the app shows
     /// its built-in file browser instead (#576). The app shows one dialog at a time ([`file_dialogs`]).
     pub file_dialog: Option<Box<dyn Fn(FileDialogRequest) -> std::sync::mpsc::Receiver<FileDialogAnswer>>>,
+    /// Desktop, with File › Options › General › Open each file in one window only: whether another
+    /// running copy of the app has this file open; its window is then brought to the front.
+    pub show_open_file: Option<Box<dyn Fn(&str) -> bool>>,
     /// Web: open a file picker; the file arrives later through `inbox`.
     pub open_async: Option<Box<dyn Fn(&str)>>,
     /// Web: files (name, bytes) delivered asynchronously (picker, drag and drop).
@@ -317,6 +328,9 @@ pub struct UiState {
     /// Colours picked in the Colors dialog (More Colors…), most recent first (#606).
     pub recent_colors: Vec<String>,
     /// Fonts chosen in a font box or the Font dialog, most recent first.
+    /// Fonts pinned to the top of the font lists, in the order they were pinned.
+    #[serde(deserialize_with = "font_pins::lenient")]
+    pub pinned_fonts: Vec<String>,
     #[serde(deserialize_with = "widgets::lenient_recent_fonts")]
     pub recent_fonts: Vec<String>,
     /// Interface theme: light, dark, or follow the OS appearance (#115).
@@ -379,6 +393,8 @@ pub struct UiState {
     pub numerals: doc4me_layout::NumeralMode,
     /// View › Text Boundaries: outline the text area of each page on screen.
     pub text_boundaries: bool,
+    /// File › Options › Proofing: check spelling as you type (on, the default).
+    pub check_spelling: bool,
     /// File › Options › Advanced › Animation: the caret glides to its new place and its blink
     /// fades, as Word's does on Windows (on, the default), or it jumps and blinks on and off
     /// (off).
@@ -390,6 +406,10 @@ pub struct UiState {
     pub status_count: ui_commands::StatusCount,
     /// Show File › Home when Doc4Me starts without a document.
     pub start_screen: bool,
+    /// A file another running copy of Doc4Me has open is shown there instead of opening again.
+    pub one_window_per_file: bool,
+    /// Comments stand as markers at the page's edge where their balloons don't fit beside it.
+    pub comment_markers: bool,
     /// Linux: the display server to use from the next start.
     pub display_server: ui_commands::DisplayServer,
     /// Where the user put the task panes: `left`, `right` or `float` by pane key.
@@ -501,6 +521,7 @@ impl Default for UiState {
             recent_symbols: Vec::new(),
             recent_colors: Vec::new(),
             recent_fonts: Vec::new(),
+            pinned_fonts: Vec::new(),
             theme: theme::Appearance::default(),
             band_motif: theme::BandMotif::default(),
             pointer: pointer::Pointer::default(),
@@ -526,11 +547,14 @@ impl Default for UiState {
             nav_pane: false,
             numerals: doc4me_layout::NumeralMode::default(),
             text_boundaries: false,
+            check_spelling: true,
             caret_animation: true,
             scroll_speed: Default::default(),
             touchpad_scroll_speed: Default::default(),
             status_count: Default::default(),
             start_screen: false,
+            one_window_per_file: false,
+            comment_markers: false,
             display_server: Default::default(),
             pane_docks: Default::default(),
             pane_rects: Default::default(),
@@ -660,6 +684,8 @@ pub struct WordApp {
     pub spelling: Option<spelling_pane::SpellingForm>,
     /// References › Manage Table of Contents.
     pub lists_pane: lists_pane::ListsPane,
+    /// Layout › Selection Pane is open.
+    pub selection_pane: bool,
     pub status_msg: Option<(String, f64)>,
     pub(crate) field_clipboard: field_clipboard::FieldClipboard,
     /// Selections put on the primary selection so far, by any window.
@@ -904,6 +930,7 @@ const KEEP_VIEW: &[&str] = &[
     "file.share",
     "file.options",
     "object.saveEmbedded",
+    "table.viewGridlines",
 ];
 
 impl WordApp {
@@ -952,6 +979,7 @@ impl WordApp {
             restrict: Default::default(),
             spelling: None,
             lists_pane: Default::default(),
+            selection_pane: false,
             status_msg: None,
             field_clipboard: Default::default(),
             primary_offers: 0,
@@ -1066,6 +1094,7 @@ impl WordApp {
         ui.nav_pane = self.session.view.nav_pane;
         ui.numerals = self.session.view.numeral;
         ui.text_boundaries = self.session.view.text_boundaries;
+        ui.check_spelling = self.session.view.proofing;
         ui.keyboard = self.session.keymap.clone();
         ui.ribbon = self.session.ribbon.clone();
         ui.ink_pens = self.session.view.draw.pens.clone();
@@ -1122,6 +1151,7 @@ impl WordApp {
         self.session.view.nav_pane = self.ui.nav_pane;
         self.session.view.numeral = self.ui.numerals;
         self.session.view.text_boundaries = self.ui.text_boundaries;
+        self.session.view.proofing = self.ui.check_spelling;
         // Keys for commands this version doesn't have are dropped.
         self.session.keymap = std::mem::take(&mut self.ui.keyboard);
         let reg = self.session.registry.clone();
@@ -1142,6 +1172,9 @@ impl WordApp {
         if id == "file.recover" && params.as_object().is_none_or(|p| p.is_empty()) {
             self.ui.backstage = true;
             self.ui.backstage_page = "recover".into();
+        }
+        if let Some(r) = self.show_open_file(id, &params) {
+            return Ok(r);
         }
         // Closing the document shown is Close, which asks about its changes; with `id` or `force`
         // the engine closes it without asking.
@@ -1205,7 +1238,8 @@ impl WordApp {
         let mut params = params;
         // All but Keep Text Only also get the clipboard's HTML and RTF: a Doc4Me copy (ours or
         // another window's) or another program's formatted content.
-        let pastes = matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteNestedTable" | "edit.pasteSpecial");
+        let pastes =
+            matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteIntoCells" | "edit.pasteNestedTable" | "edit.pasteSpecial");
         // (A caller that passes them has said what to paste: the clipboard isn't read.)
         let rich_given = params.get("html").is_some() || params.get("rtf").is_some();
         let doc4me_copy = pastes && id != "edit.pasteText" && system_clipboard::add_rich(self, &mut params);
@@ -1674,6 +1708,20 @@ impl WordApp {
         self.run("file.open", params)
     }
 
+    /// Open for a file another running copy of the app has: that window comes to the front. Two
+    /// windows on one file mix edits up, and the last one saved replaces the other's. `None` opens
+    /// the file as usual.
+    fn show_open_file(&mut self, id: &str, params: &Value) -> Option<Value> {
+        let show = self.services.show_open_file.as_ref()?;
+        let path = params.get("path").and_then(Value::as_str).filter(|_| id == "file.open" && params.get("data").is_none())?;
+        if params.get("remote").and_then(Value::as_bool) == Some(true) || self.session.find_open(std::path::Path::new(path)).is_some() || !show(path)
+        {
+            return None;
+        }
+        self.ui.backstage = false;
+        Some(json!({"alreadyOpen": true, "path": path}))
+    }
+
     /// Copy path in the recent documents' menu: the whole path as text, only of a document on the list.
     fn copy_recent_path(&mut self, path: Option<&str>) -> Result<Value, String> {
         let path = path.filter(|p| !p.is_empty()).ok_or("`path` must name a document on the recent list")?;
@@ -2135,6 +2183,10 @@ impl WordApp {
                 }
                 self.ui.toc_options_open = !self.ui.toc_options_open;
                 json!({"open": self.ui.toc_options_open})
+            }
+            "ui.selectionPane" => {
+                self.selection_pane = p.get("value").and_then(Value::as_bool).unwrap_or(!self.selection_pane);
+                json!({"open": self.selection_pane})
             }
             "ui.listsPane" => {
                 self.lists_pane.open = p.get("value").and_then(Value::as_bool).unwrap_or(!self.lists_pane.open);
@@ -2851,7 +2903,11 @@ impl WordApp {
             self.fonts_system_cjk = system_cjk;
             // Mod with -, = and 0 are Word shortcuts (optional hyphen, subscript, paragraph spacing);
             // egui's keyboard zoom would also scale the whole window on them. Zoom is View › Zoom.
-            ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            // egui quits on Command-Q, which off the Mac is Ctrl+Q: Word's Reset Paragraph. Only ⌘Q quits.
+            ctx.options_mut(|o| {
+                o.zoom_with_keyboard = false;
+                o.quit_shortcuts = vec![egui::KeyboardShortcut::new(egui::Modifiers::MAC_CMD, egui::Key::Q)];
+            });
             self.styled = true;
         }
         if let Some(answer) = self.desktop_theme.take_change() {
@@ -3223,6 +3279,7 @@ impl WordApp {
         form_fields::popup(self, &ctx);
         dialogs::show(self, &ctx);
         colors::show(self, &ctx);
+        font_pins::sync(&ctx, &mut self.ui.pinned_fonts);
         widgets::remember_recent_fonts(&ctx, &self.ui.recent_fonts);
         // These belong to the app: they show in the active window.
         if !self.doc_windows.visiting && windows::in_front(self, &ctx) {
@@ -3307,9 +3364,11 @@ impl WordApp {
     fn drain_inbox(&mut self) {
         let Some(inbox) = self.services.inbox.clone() else { return };
         let files = std::mem::take(&mut *inbox.lock().unwrap_or_else(|e| e.into_inner()));
-        let (fonts, files): (Vec<_>, Vec<_>) = files
-            .into_iter()
-            .partition(|(name, _)| !name.starts_with(PAGE_PICTURE_INBOX) && doc4me_fonts::is_font_file_name(&name.to_ascii_lowercase()));
+        let (fonts, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|(name, _)| {
+            !name.starts_with(PAGE_PICTURE_INBOX)
+                && !name.starts_with(DIALOG_PICTURE_INBOX)
+                && doc4me_fonts::is_font_file_name(&name.to_ascii_lowercase())
+        });
         if !fonts.is_empty() {
             let data = |bytes: &[u8]| doc4me_engine::cmd::insert::base64_encode(bytes);
             let fonts = fonts.into_iter().map(|(name, bytes)| (name.clone(), json!({"name": name, "data": data(&bytes)}))).collect();
@@ -3318,6 +3377,10 @@ impl WordApp {
             }
         }
         for (name, bytes) in files {
+            if let Some(name) = name.strip_prefix(DIALOG_PICTURE_INBOX) {
+                self.take_dialog_picture(name, &bytes);
+                continue;
+            }
             let lower = name.to_ascii_lowercase();
             let img = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].iter().any(|e| lower.ends_with(e));
             // Any recipient file ends the pending picker request, so a later .txt drop opens normally.
@@ -3577,6 +3640,7 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "insert.field" if !has("instr") => Some("field"),
         // Cross-reference and Cell Margins without settings show their dialogs; a script that names
         // the type still gets the list of targets.
+        "insert.qrCode" if !has("text") => Some("qrCode"),
         "insert.crossReference" if !has("target") && !has("to") => Some("crossReference"),
         "table.cellMargins" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableCellMargins"),
         // Ink Equation without handwriting shows its writing pad.
@@ -3866,6 +3930,9 @@ mod window_rig;
 #[cfg(test)]
 #[path = "window_tests/styles_and_shapes.rs"]
 mod window_styles_and_shapes;
+#[cfg(test)]
+#[path = "window_tests/whole_window.rs"]
+mod window_whole;
 
 #[cfg(test)]
 mod tests {
@@ -4039,6 +4106,12 @@ mod tests {
         let basis = g.clone();
         g.rtl = true;
         assert_eq!(g.changes(&basis), json!({"rtl": true}));
+        // So is keeping the table on the page of what follows it.
+        let mut k = basis.clone();
+        k.keep_with_next = true;
+        assert_eq!(k.changes(&basis), json!({"keepWithNext": true}));
+        a.run("table.properties", k.changes(&basis)).unwrap();
+        assert!(dialogs::TableForm::read(&a).unwrap().keep_with_next);
     }
 
     /// Table Properties over several rows: a setting they differ in shows as mixed and stays as it

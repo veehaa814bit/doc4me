@@ -1466,6 +1466,7 @@ impl Writer<'_> {
             ShapeKind::Star => "star5",
             ShapeKind::Heart => "heart",
             ShapeKind::Frame => "frame",
+            ShapeKind::Preset(id) => id.name(),
         };
         match geom {
             Some(f) => cust_geom(w, f, *sw, *sh),
@@ -1480,6 +1481,12 @@ impl Writer<'_> {
                     let formula = format!("val {}", corner.min(doc4me_doc::connector::MAX_CORNER));
                     w.open("a:avLst", &[]);
                     w.empty("a:gd", &[("name", adjust), ("fmla", &formula)]);
+                    w.close("a:avLst");
+                } else if matches!(kind, ShapeKind::Preset(_)) && !extra.adjust.is_empty() {
+                    w.open("a:avLst", &[]);
+                    for a in extra.adjust.iter().take(doc4me_doc::preset::MAX_ADJUST) {
+                        w.empty("a:gd", &[("name", &a.name), ("fmla", &format!("val {}", a.value))]);
+                    }
                     w.close("a:avLst");
                 } else {
                     w.empty("a:avLst", &[]);

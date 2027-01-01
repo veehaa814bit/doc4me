@@ -3698,9 +3698,11 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             }
             // Decimal/center/right tab: shift pending text as it grows.
             if let Some((tj, stop, tx)) = pending_tab {
-                // For a right tab `x` includes the room the tab has so far.
+                // For a right or decimal tab `x` includes the room the tab has so far. Counted as
+                // text, it took the room away again at every other cluster of a number without a
+                // '.', moving the whole line each time (quadratic in the line's clusters).
                 let room = pl.clusters.get(tj).map_or(0.0, |c| c.adv);
-                let seg_w = x - tx - if stop.align == TabAlign::Right { room } else { 0.0 };
+                let seg_w = x - tx - if matches!(stop.align, TabAlign::Right | TabAlign::Decimal) { room } else { 0.0 };
                 let shift = match stop.align {
                     TabAlign::Right => stop.pos - tx - seg_w,
                     TabAlign::Center => stop.pos - tx - seg_w / 2.0,

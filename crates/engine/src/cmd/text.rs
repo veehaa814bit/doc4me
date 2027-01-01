@@ -193,6 +193,10 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "paragraphs") == Some(true) {
         return insert_paragraphs(s, text);
     }
+    if !raw && let Some(marks) = thai_retype(s, text) {
+        type_with_overtype_caret(s, &marks, false)?;
+        return sel_result(s);
+    }
     let overtyped = typing_options(s, text);
     let t = if raw { None } else { autoformat(s, text) };
     let was_collapsed = s.sel.is_collapsed();
@@ -264,6 +268,20 @@ fn insert_paragraphs(s: &mut Session, text: &str) -> CmdResult {
         }
     }
     sel_result(s)
+}
+
+/// With the option on, a Thai vowel, tone mark or sign typed on a consonant that already has one
+/// of its kind replaces it ([`crate::thai_marks`]): selects the marks there and returns what to
+/// type over them. Typing over a selection, in overtype or with Track Changes on is left alone.
+fn thai_retype(s: &mut Session, text: &str) -> Option<String> {
+    let ac = &s.prefs.autocorrect;
+    if !ac.enabled || !ac.thai_marks || !s.sel.is_collapsed() || s.prefs.overtype || s.doc.settings.track_changes {
+        return None;
+    }
+    let f = s.sel.focus.clone();
+    let r = crate::thai_marks::retype(s.doc.para_at(&f)?.text.get(..f.off)?, text)?;
+    s.sel = Selection { anchor: Pos { off: f.off.checked_sub(r.bytes)?, ..f.clone() }, focus: f };
+    Some(r.text)
 }
 
 /// "* " / "- " / "> " → bullets, "1. " / "a) " → numbering, typed at the start of a paragraph

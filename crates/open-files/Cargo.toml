@@ -1,0 +1,16 @@
+[package]
+name = "doc4me-open-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Which files the running copies of Doc4Me have open, so a file opens in one window only"
+
+[lints]
+workspace = true
+
+# A desktop app's copies only: the crate is empty on the web.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The random key a request to another copy carries. Already in the app's build.
+getrandom = { workspace = true }
+log = { workspace = true }

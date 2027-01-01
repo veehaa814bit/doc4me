@@ -116,6 +116,8 @@ fn saving_and_exporting_keep_the_view_where_it_is() {
     keeps_view(&mut a, "file.compatibility", json!({}));
     keeps_view(&mut a, "file.share", json!({}));
     keeps_view(&mut a, "file.options", json!({"checkSpelling": false}));
+    keeps_view(&mut a, "table.viewGridlines", json!({}));
+    keeps_view(&mut a, "table.viewGridlines", json!({}));
     a.canvas.scroll_to_caret = false;
     a.execute("file.new", json!({})).unwrap();
     assert!(a.canvas.scroll_to_caret, "a new document still shows its caret");

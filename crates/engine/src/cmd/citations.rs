@@ -1163,7 +1163,7 @@ fn page_of(s: &mut Session, pos: &Pos) -> (usize, String) {
 }
 
 /// Entry lines (text, hanging indent) for a generated list.
-fn entries_for(s: &mut Session, kind: &str) -> Vec<(String, bool)> {
+pub(super) fn entries_for(s: &mut Session, kind: &str) -> Vec<(String, bool)> {
     if kind.starts_with("BIBLIOGRAPHY") {
         let st = style(&s.bib_style);
         return bib_order(&s.doc, st, super::default_lang(s))

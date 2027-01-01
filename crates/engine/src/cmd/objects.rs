@@ -137,7 +137,7 @@ fn has_floating(s: &Session) -> Option<&'static str> {
         return None;
     }
     match selected(s) {
-        Some((_, InlineObject::Graphic { .. })) => Some(FROZEN),
+        Some((_, o)) if is_frozen(&o) => Some(FROZEN),
         Some((_, o)) if o.is_floating() => None,
         _ => Some("select a floating picture or shape first"),
     }
@@ -150,21 +150,23 @@ fn movable_story(s: &Session, story: StoryRef) -> bool {
         StoryRef::Part(id) => s.doc.parts.get(&id).is_some_and(|p| matches!(p.kind, doc4me_doc::PartKind::Header | doc4me_doc::PartKind::Footer)),
     }
 }
-/// Charts and diagrams are not written back on save yet, so their size, position and wrapping stay
-/// as imported: they can be selected and deleted, not moved, resized or arranged.
-const FROZEN: &str = "charts and diagrams can't be moved or resized yet";
-/// `has_movable` for Size: charts and SmartArt Doc4Me can edit are laid out again at their
-/// new size.
-fn has_sizable(s: &Session) -> Option<&'static str> {
+/// A chart or diagram another program drew, which Doc4Me can't lay out again: it keeps its size,
+/// place and wrapping, and can be selected and deleted. One Doc4Me can edit moves like a picture.
+pub(super) const FROZEN: &str = "charts and diagrams can't be moved or resized yet";
+pub fn is_frozen(o: &InlineObject) -> bool {
+    matches!(o, InlineObject::Graphic { graphic, .. } if graphic.chart.is_none() && graphic.smart_art.is_none())
+}
+/// `has_movable` for turning and flipping: no chart or diagram does, as in Word.
+fn has_turnable(s: &Session) -> Option<&'static str> {
     match selected(s) {
-        Some((_, InlineObject::Graphic { graphic, .. })) if graphic.chart.is_some() || graphic.smart_art.is_some() => None,
+        Some((_, InlineObject::Graphic { .. })) => Some("charts and diagrams can't be rotated"),
         _ => has_movable(s),
     }
 }
-/// `has_object` for the geometry commands: a chart or diagram is frozen.
+/// `has_object` for the geometry commands, which leave a frozen chart or diagram ([`is_frozen`]).
 fn has_movable(s: &Session) -> Option<&'static str> {
     match selected(s) {
-        Some((_, InlineObject::Graphic { .. })) => Some(FROZEN),
+        Some((_, o)) if is_frozen(&o) => Some(FROZEN),
         _ => has_object(s),
     }
 }
@@ -296,13 +298,13 @@ fn color_param(v: &Value) -> Result<Option<Option<Rgb>>, CmdError> {
 
 fn object_specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("picture.size", "Size", "Picture Format › Size", size).params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent, "original"?: bool} (scale: of the current size, or with original of the picture's original size, its pixels at 96 ppi less what is cropped; original alone restores that size)"#).when(has_sizable),
+        CommandSpec::new("picture.size", "Size", "Picture Format › Size", size).params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent, "original"?: bool} (scale: of the current size, or with original of the picture's original size, its pixels at 96 ppi less what is cropped; original alone restores that size)"#).when(has_movable),
         CommandSpec::new("shape.size", "Size", "Shape Format › Size", size)
             .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}"#)
-            .when(has_sizable),
+            .when(has_movable),
         CommandSpec::new("shape.rotation", "Rotation", "Shape Format › Arrange", rotation)
             .params(r#"{"degrees": number, "flipH"?: bool, "flipV"?: bool}"#)
-            .when(has_movable),
+            .when(has_turnable),
         // Word's Format Picture and Format Shape: several settings at once, one undo step.
         CommandSpec::new("picture.format", "Format Picture", "Picture Format › Picture Styles", format_picture)
             .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "crop"?: {"left"?, "top"?, "right"?, "bottom"? (fractions 0–0.95, as in picture.crop)}, "brightness"?: -100..100, "contrast"?: -100..100, "transparency"?: 0..100, "rotation"?: degrees, "alt"?: string, "title"?: string, "decorative"?: bool} (brightness, contrast and transparency change the picture from how it is now; without settings it returns the current ones)"#)
@@ -320,8 +322,16 @@ fn object_specs() -> Vec<CommandSpec> {
             let c = c;
             let size = |k: &str| p::f32(v, k).map(|x| x.clamp(1.0, 4000.0));
             let (nw, nh) = (size("width"), size("height"));
+            let keep_scale = p::bool(v, "keepScale").unwrap_or(false);
             with_obj(s, |o| {
                 if let InlineObject::Image { crop, w, h, float, .. } = o {
+                    // Keeping the scale, the size follows the visible part of the source.
+                    let was = *crop;
+                    let kept = |len: f32, lo: usize, hi: usize| {
+                        let to = len * (1.0 - c[lo] - c[hi]) / (1.0 - was[lo] - was[hi]).max(0.05);
+                        (keep_scale && c != was && to.is_finite()).then(|| to.clamp(1.0, 4000.0))
+                    };
+                    let (nw, nh) = (nw.or(kept(*w, 0, 2)), nh.or(kept(*h, 1, 3)));
                     // When resizing along with a crop, move a floating picture by the amount
                     // trimmed from its left/top edge so the visible part stays in place.
                     let full = |len: f32, lo: f32, hi: f32| len / (1.0 - lo - hi).max(0.05);
@@ -342,7 +352,7 @@ fn object_specs() -> Vec<CommandSpec> {
                 }
             })
         })
-        .params(r#"{"left"?, "top"?, "right"?, "bottom"? (fractions of the source 0–0.95; the two sides of an axis keep at least 5% between them), "width"?: pt, "height"?: pt (new display size in the same undo step; a floating picture also moves by what a left/top crop trims, so the visible part stays put)}"#)
+        .params(r#"{"left"?, "top"?, "right"?, "bottom"? (fractions of the source 0–0.95; the two sides of an axis keep at least 5% between them), "width"?: pt, "height"?: pt (new display size in the same undo step; a floating picture also moves by what a left/top crop trims, so the visible part stays put), "keepScale"?: bool (size the picture so what shows keeps its scale, instead of filling the old size; width and height win)}"#)
         .when(has_picture),
         // Kept for scripts written before every object had alt text: `object.altText` on a picture.
         CommandSpec::new("picture.altText", "Alt Text", "Picture Format › Accessibility", |s, v| {
@@ -427,10 +437,13 @@ fn object_specs() -> Vec<CommandSpec> {
         .params(r#"{"tolerance"?: 0..255}"#)
         .when(has_picture),
         CommandSpec::new("picture.compress", "Compress Pictures", "Picture Format › Adjust", |s, v| {
+            if ["ppi", "deleteCropped", "all"].iter().any(|k| v.get(k).is_some()) {
+                return super::object_sets::compress(s, v);
+            }
             let max = p::u64(v, "maxPixels").unwrap_or(1600).clamp(32, 20000) as u32;
             adjust(s, move |img| if img.width().max(img.height()) > max { img.resize(max, max, image::imageops::FilterType::Lanczos3) } else { img })
         })
-        .params(r#"{"maxPixels"?: n}"#)
+        .params(r#"{"maxPixels"?: n}, or {"ppi"?: 36–1200 (default 220: pixels per inch at the size shown), "deleteCropped"?: bool (default true), "all"?: bool (every picture in the document; default the selected one)} → {"pictures", "before", "after" (bytes), "ppi"}"#)
         .when(has_picture),
         CommandSpec::new("picture.reset", "Reset Picture", "Picture Format › Adjust", reset).when(has_picture),
         CommandSpec::new("picture.save", "Save as Picture", "Picture › Context Menu", save_picture)
@@ -508,10 +521,10 @@ fn object_specs() -> Vec<CommandSpec> {
             with_float(s, |f| f.set_spin(f.spin().within(by)))
         })
         .params(r#"{"direction": "right|left|flipVertical|flipHorizontal"}  (turns 90° or mirrors the selected picture, shape or text box; its pixels are kept)"#)
-        .when(has_movable),
+        .when(has_turnable),
         CommandSpec::new("arrange.rotation", "Rotation", "Layout › Arrange", rotation)
         .params(r#"{"degrees": number, "flipH"?: bool, "flipV"?: bool}  (the exact angle, clockwise, of the selected picture, shape or text box; normalised to 0–360)"#)
-        .when(has_movable),
+        .when(has_turnable),
         CommandSpec::new("arrange.wrap", "Wrap Text", "Layout › Arrange", |s, v| {
             let wrap: Wrap = serde_json::from_value(v.get("wrap").cloned().unwrap_or(json!("square"))).map_err(|e| CmdError::Params(e.to_string()))?;
             with_float(s, |f| f.wrap = wrap)
@@ -738,9 +751,13 @@ fn object_specs() -> Vec<CommandSpec> {
             )
             .when(has_shape),
         CommandSpec::new("shape.change", "Change Shape", "Shape Format › Insert Shapes", |s, v| {
-            let kind: doc4me_doc::para::ShapeKind = serde_json::from_value(v.get("kind").cloned().unwrap_or(json!("rectangle"))).map_err(|e| CmdError::Params(e.to_string()))?;
+            let kind = super::insert::shape_kind(v)?;
             with_obj(s, |o| {
-                if let InlineObject::Shape { kind: k, .. } = o {
+                if let InlineObject::Shape { kind: k, extra, .. } = o {
+                    // Adjust values mean something else in another shape.
+                    if *k != kind {
+                        extra.adjust.clear();
+                    }
                     *k = kind;
                 }
             })
@@ -817,7 +834,7 @@ fn has_text_box(s: &Session) -> Option<&'static str> {
     if text_box_target(s).is_some() { None } else { Some(NO_TEXT_BOX) }
 }
 
-fn is_text_box(s: &Session, id: u32) -> bool {
+pub(super) fn is_text_box(s: &Session, id: u32) -> bool {
     s.doc.parts.get(&id).is_some_and(|p| p.kind == doc4me_doc::PartKind::TextBox)
 }
 
@@ -1106,7 +1123,7 @@ pub fn min_size(o: &InlineObject) -> f32 {
 }
 
 /// Largest object offset or move, points.
-const MAX_OFFSET: f32 = 4000.0;
+pub(super) const MAX_OFFSET: f32 = 4000.0;
 
 /// Resize and/or move the selected object (dragging its frame or handles).
 fn bounds(s: &mut Session, v: &Value) -> CmdResult {
@@ -1129,7 +1146,12 @@ fn bounds(s: &mut Session, v: &Value) -> CmdResult {
     let w = p::f32(v, "width").map_or(w0, |w| w.clamp(min, MAX_OFFSET));
     let h = p::f32(v, "height").map_or(h0, |h| h.clamp(min, MAX_OFFSET));
     if (w, h) != (w0, h0) {
-        with_obj(s, |o| resize_shown(o, (w0, h0), (w, h)))?;
+        let theme = s.doc.settings.theme_colors.clone();
+        with_obj(s, |o| {
+            resize_shown(o, (w0, h0), (w, h));
+            super::chart::redraw(o, &theme);
+            super::smart_art::redraw(o, &theme);
+        })?;
     }
     let pos = match to {
         _ if in_text.is_some() => match &in_text {
@@ -1555,12 +1577,16 @@ fn layout_options(s: &mut Session, v: &Value) -> CmdResult {
     let dist = |k| p::f32(v, k).map(|d| d.clamp(0.0, 1584.0));
     let (top, bottom, left, right) = (dist("top"), dist("bottom"), dist("left"), dist("right"));
     let move_with = p::bool(v, "moveWithText");
-    let rotation = p::f32(v, "rotation").map(|r| r.rem_euclid(360.0));
+    // A chart or diagram isn't turned.
+    let rotation = p::f32(v, "rotation").filter(|_| is_turnable(&obj)).map(|r| r.rem_euclid(360.0));
+    let theme = s.doc.settings.theme_colors.clone();
     let min = min_size(&obj);
     let (w, h) = (p::f32(v, "width").map(|w| w.clamp(min, MAX_OFFSET)), p::f32(v, "height").map(|h| h.clamp(min, MAX_OFFSET)));
     with_obj(s, |o| {
         if w.is_some() || h.is_some() {
             resize_shown(o, (w0, h0), (w.unwrap_or(w0), h.unwrap_or(h0)));
+            super::chart::redraw(o, &theme);
+            super::smart_art::redraw(o, &theme);
         }
         let Some(f) = o.float_mut() else { return };
         if let Some(wr) = wrap {
@@ -1618,8 +1644,18 @@ fn layout_options(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn unalign(s: &mut Session) -> Result<(), CmdError> {
-    use doc4me_doc::para::Anchor;
     let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
+    unalign_from(s, pos, &obj)
+}
+
+/// [`unalign`] for the object at `pos`.
+pub(super) fn unalign_at(s: &mut Session, pos: &Pos) -> Result<(), CmdError> {
+    let obj = s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).cloned().ok_or_else(|| CmdError::Failed("object vanished".into()))?;
+    unalign_from(s, pos.clone(), &obj)
+}
+
+fn unalign_from(s: &mut Session, pos: Pos, obj: &InlineObject) -> Result<(), CmdError> {
+    use doc4me_doc::para::Anchor;
     let Some((_, _, float)) = obj.frame() else { return Ok(()) };
     if float.h_align.is_none() && float.v_align.is_none() {
         return Ok(());
@@ -1816,7 +1852,7 @@ pub(crate) fn edit_obj(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)
     Ok(o)
 }
 
-fn edit_float(s: &mut Session, pos: &Pos, f: impl Fn(&mut Float)) -> Result<InlineObject, CmdError> {
+pub(super) fn edit_float(s: &mut Session, pos: &Pos, f: impl Fn(&mut Float)) -> Result<InlineObject, CmdError> {
     edit_obj(s, pos, |o| {
         let before = o.frame().map(|(_, _, f)| (f.spin(), f.is_bare_turn()));
         if let Some(float) = o.float_mut() {
@@ -2148,6 +2184,14 @@ fn edit_pic_fx(s: &mut Session, change: impl Fn(&mut doc4me_doc::picfx::PicFx)) 
 
 /// Change one of the selected picture's [`PictureLook`] settings and draw it again from the bitmap
 /// under them (colour, corrections, transparency, effect, style, then border).
+/// The transparency set on the selected picture since it was inserted or opened, in percent.
+pub fn picture_transparency(s: &Session) -> Option<f32> {
+    let Some((_, InlineObject::Image { media, .. })) = selected(s) else { return None };
+    let current = s.doc.media.get(&media);
+    let look = s.picture_looks.get(&media).filter(|l| current.is_some_and(|c| std::sync::Arc::ptr_eq(c, &l.drawn)));
+    Some(look.and_then(|l| l.transparency).unwrap_or(0.0))
+}
+
 fn relook(s: &mut Session, change: impl FnOnce(&mut PictureLook)) -> CmdResult {
     let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
     let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
@@ -2671,22 +2715,20 @@ fn is_shape_or_canvas(o: &InlineObject) -> bool {
 fn is_text_shape(o: &InlineObject) -> bool {
     matches!(o, InlineObject::Shape { story: Some(_), .. })
 }
-/// A drawing whose place and size on the page can change: not a chart or diagram.
+/// A drawing whose place and size on the page can change.
 fn is_movable(o: &InlineObject) -> bool {
-    o.is_drawing() && !matches!(o, InlineObject::Graphic { .. })
+    o.is_drawing() && !is_frozen(o)
 }
-fn is_sizable(o: &InlineObject) -> bool {
-    match o {
-        InlineObject::Graphic { graphic, .. } => graphic.chart.is_some() || graphic.smart_art.is_some(),
-        _ => o.is_drawing(),
-    }
+fn is_turnable(o: &InlineObject) -> bool {
+    o.is_drawing() && !matches!(o, InlineObject::Graphic { .. })
 }
 
 /// The commands that change every selected object, and those that change one.
 fn with_targets(spec: CommandSpec) -> CommandSpec {
     match spec.id {
-        "picture.size" => spec.each(is_sizable),
-        "arrange.rotate" | "arrange.rotation" | "arrange.wrap" | "arrange.wrapText" | "arrange.align" | "arrange.position" => spec.each(is_movable),
+        "picture.size" => spec.each(is_movable),
+        "arrange.rotate" | "arrange.rotation" => spec.each(is_turnable),
+        "arrange.wrap" | "arrange.wrapText" | "arrange.align" | "arrange.position" => spec.each(is_movable),
         "shape.size" | "shape.rotation" | "shape.fill" | "shape.outline" => spec.each(is_shape_or_canvas),
         "shape.effects" | "shape.change" => spec.each(is_shape),
         "shape.textDirection" | "shape.alignText" => spec.each(is_text_shape),
@@ -2991,6 +3033,11 @@ pub(crate) fn all_objects(s: &Session) -> Vec<(Pos, InlineObject)> {
         }
     }
     v
+}
+
+/// The drawings of the body text, in the order the select commands number them.
+pub fn document_objects(s: &Session) -> Vec<(Pos, InlineObject)> {
+    all_objects(s)
 }
 
 /// `select.floatingShapes`.

@@ -559,6 +559,31 @@ pub fn has(lang: Lang, s: &str) -> bool {
     lang.catalog().plain(s).is_some()
 }
 
+/// `s` in the current language where only some languages have it (`partial_names.txt`: long lists
+/// of names); `None` where the language doesn't, so the caller can show the English or nothing.
+pub fn partial(s: &'static str) -> Option<&'static str> {
+    static ROWS: std::sync::LazyLock<std::collections::HashMap<&'static str, [&'static str; 2]>> = std::sync::LazyLock::new(|| {
+        let lines = include_str!("partial_names.txt").lines().filter(|l| !l.starts_with('#'));
+        lines
+            .filter_map(|l| {
+                let mut cells = l.split('\t');
+                Some((cells.next()?, [cells.next()?, cells.next()?]))
+            })
+            .collect()
+    });
+    let lang = current();
+    if !ROWS.contains_key(s) {
+        // In every catalog, like the rest of the interface.
+        return Some(tr(lang, s)).filter(|t| *t != s);
+    }
+    let column = match lang.code() {
+        "th" => 0,
+        "it" => 1,
+        _ => return None,
+    };
+    ROWS.get(s).and_then(|row| row.get(column)).copied().filter(|t| !t.is_empty())
+}
+
 /// `s` in the current language ([`tr`] with [`current`]).
 pub fn t(s: &str) -> &str {
     tr(current(), s)

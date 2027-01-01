@@ -16,45 +16,22 @@ use crate::xml::El;
 /// default themes give (6 350, 12 700 and 19 050 EMU).
 const THEME_LINE_WIDTHS: [f32; 3] = [0.5, 1.0, 1.5];
 
-/// The shape kind drawn for DrawingML preset geometry `prst` (ECMA-376 Part 1 §20.1.10.56).
-/// Presets Doc4Me has no shape for are drawn as the nearest one it has: callouts as the box,
-/// round or cloud they point from, flowchart boxes as rectangles.
+/// The shape kind drawn for DrawingML preset geometry `prst` (ECMA-376 Part 1 §20.1.10.56): every
+/// standard shape as itself. Lines and connectors keep their own kinds, so connectors stay glued,
+/// and a name that isn't a standard shape's is drawn as a rectangle.
 pub(crate) fn preset_kind(prst: &str) -> ShapeKind {
     match prst {
-        "roundRect"
-        | "round1Rect"
-        | "round2SameRect"
-        | "round2DiagRect"
-        | "snipRoundRect"
-        | "wedgeRoundRectCallout"
-        | "flowChartAlternateProcess"
-        | "flowChartTerminator"
-        | "plaque" => ShapeKind::RoundedRectangle,
-        "flowChartOr" => ShapeKind::FlowchartOr,
-        "ellipse" | "wedgeEllipseCallout" | "cloudCallout" | "cloud" | "flowChartConnector" | "donut" | "flowChartOnlineStorage" => {
-            ShapeKind::Ellipse
-        }
-        "rtTriangle" => ShapeKind::RightTriangle,
-        "triangle" | "flowChartExtract" | "flowChartMerge" => ShapeKind::Triangle,
-        "diamond" | "flowChartDecision" => ShapeKind::Diamond,
-        "line" | "lineInv" => ShapeKind::Line,
-        "straightConnector1" => ShapeKind::StraightConnector,
-        "bentConnector2" | "bentConnector3" | "bentConnector4" | "bentConnector5" => ShapeKind::ElbowConnector,
-        "curvedConnector2" | "curvedConnector3" | "curvedConnector4" | "curvedConnector5" => ShapeKind::CurvedConnector,
-        "leftArrow" => ShapeKind::ArrowLeft,
-        "upArrow" => ShapeKind::ArrowUp,
-        "downArrow" => ShapeKind::ArrowDown,
-        "rightArrow" | "leftRightArrow" | "upDownArrow" | "notchedRightArrow" | "stripedRightArrow" => ShapeKind::Arrow,
-        "frame" => ShapeKind::Frame,
-        "star4" | "star5" | "star6" | "star7" | "star8" | "star10" | "star12" | "star16" | "star24" | "star32" => ShapeKind::Star,
-        "heart" => ShapeKind::Heart,
-        _ => ShapeKind::Rectangle,
+        "lineInv" => ShapeKind::Line,
+        "bentConnector2" | "bentConnector4" | "bentConnector5" => ShapeKind::ElbowConnector,
+        "curvedConnector2" | "curvedConnector4" | "curvedConnector5" => ShapeKind::CurvedConnector,
+        "textBox" => ShapeKind::Rectangle,
+        _ => ShapeKind::from_preset(prst).unwrap_or_default(),
     }
 }
 
 /// The shape kind drawn for a legacy VML preset shape type `spt` (`o:spt`, the MSOSPT numbers of
-/// [MS-ODRAW] §2.4.24): that of the DrawingML preset of the same shape, through [`preset_kind`],
-/// so a preset Doc4Me has no shape for is drawn as the nearest one; None for shapes with no
+/// [MS-ODRAW] §2.4.24): that of the DrawingML preset of the same shape, through [`preset_kind`]
+/// (a box for the presets this table doesn't name); None for shapes with no
 /// preset geometry (freeforms, WordArt text, picture frames) and numbers MSOSPT doesn't define.
 pub(crate) fn vml_preset_kind(spt: u32) -> Option<ShapeKind> {
     let prst = match spt {
@@ -105,7 +82,57 @@ pub(crate) fn vml_preset_kind(spt: u32) -> Option<ShapeKind> {
         130 => "flowChartOnlineStorage",
         176 => "flowChartAlternateProcess",
         187 => "star4",
-        // Every other preset is drawn as its box, as `preset_kind` does.
+        7 => "parallelogram",
+        9 => "hexagon",
+        10 => "octagon",
+        11 => "plus",
+        15 => "homePlate",
+        16 => "cube",
+        22 => "can",
+        55 => "chevron",
+        56 => "pentagon",
+        61 => "wedgeRectCallout",
+        64 => "wave",
+        65 => "foldedCorner",
+        71 => "irregularSeal1",
+        72 => "irregularSeal2",
+        73 => "lightningBolt",
+        76 => "quadArrow",
+        84 => "bevel",
+        85 => "leftBracket",
+        86 => "rightBracket",
+        87 => "leftBrace",
+        88 => "rightBrace",
+        96 => "smileyFace",
+        97 => "verticalScroll",
+        98 => "horizontalScroll",
+        109 => "flowChartProcess",
+        111 => "flowChartInputOutput",
+        112 => "flowChartPredefinedProcess",
+        113 => "flowChartInternalStorage",
+        114 => "flowChartDocument",
+        115 => "flowChartMultidocument",
+        117 => "flowChartPreparation",
+        118 => "flowChartManualInput",
+        119 => "flowChartManualOperation",
+        121 => "flowChartPunchedCard",
+        122 => "flowChartPunchedTape",
+        123 => "flowChartSummingJunction",
+        125 => "flowChartCollate",
+        126 => "flowChartSort",
+        129 => "flowChartOfflineStorage",
+        131 => "flowChartMagneticTape",
+        132 => "flowChartMagneticDisk",
+        133 => "flowChartMagneticDrum",
+        134 => "flowChartDisplay",
+        135 => "flowChartDelay",
+        177 => "flowChartOffpageConnector",
+        183 => "sun",
+        184 => "moon",
+        185 => "bracketPair",
+        186 => "bracePair",
+        188 => "doubleWave",
+        // Every other preset is drawn as its box.
         1..=201 => "rect",
         _ => return None,
     };
@@ -500,10 +527,10 @@ mod tests {
     fn presets_map_to_the_nearest_shape() {
         assert_eq!(preset_kind("straightConnector1"), ShapeKind::StraightConnector);
         assert_eq!(preset_kind("bentConnector3"), ShapeKind::ElbowConnector);
-        assert_eq!(preset_kind("wedgeRoundRectCallout"), ShapeKind::RoundedRectangle);
-        assert_eq!(preset_kind("wedgeEllipseCallout"), ShapeKind::Ellipse);
-        assert_eq!(preset_kind("wedgeRectCallout"), ShapeKind::Rectangle);
-        assert_eq!(preset_kind("flowChartDecision"), ShapeKind::Diamond);
+        assert!(matches!(preset_kind("wedgeRoundRectCallout"), ShapeKind::Preset(id) if id.name() == "wedgeRoundRectCallout"));
+        assert!(matches!(preset_kind("wedgeEllipseCallout"), ShapeKind::Preset(id) if id.name() == "wedgeEllipseCallout"));
+        assert!(matches!(preset_kind("wedgeRectCallout"), ShapeKind::Preset(id) if id.name() == "wedgeRectCallout"));
+        assert!(matches!(preset_kind("flowChartDecision"), ShapeKind::Preset(id) if id.name() == "flowChartDecision"));
     }
 
     #[test]

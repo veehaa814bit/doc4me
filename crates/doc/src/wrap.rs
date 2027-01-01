@@ -119,6 +119,25 @@ pub fn shape_outline(kind: ShapeKind, w: f32, h: f32) -> Option<Vec<(f32, f32)>>
             }
             pts
         }
+        // Any other standard shape: its first filled outline, flattened.
+        ShapeKind::Preset(id) => {
+            let (fw, fh) = (f64::from(w), f64::from(h));
+            if fw <= 0.0 || fh <= 0.0 {
+                return None;
+            }
+            let face = id.faces(fw, fh, &[]).into_iter().find(|f| f.fill)?;
+            let mut pts = Vec::new();
+            kurbo::flatten(face.path.iter(), 0.5, |el| match el {
+                kurbo::PathEl::MoveTo(p) | kurbo::PathEl::LineTo(p) if pts.len() < MAX_WRAP_POINTS => {
+                    pts.push(((p.x / fw) as f32, (p.y / fh) as f32));
+                }
+                _ => {}
+            });
+            if pts.len() < 3 {
+                return None;
+            }
+            pts
+        }
     };
     Some(pts)
 }

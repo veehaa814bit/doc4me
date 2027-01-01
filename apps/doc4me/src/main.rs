@@ -51,6 +51,9 @@ const DESKTOP_ONEDRIVE_CLIENT_ID: &str = match option_env!("DOC4ME_DESKTOP_ONEDR
     None => "",
 };
 
+/// Shared with the Open command ([`Services::show_open_file`]); borrowed only for single calls.
+type SharedOpenFiles = std::rc::Rc<std::cell::RefCell<Option<doc4me_open_files::OpenFiles>>>;
+
 /// State owned by the native app shell.
 struct App {
     word: WordApp,
@@ -60,6 +63,11 @@ struct App {
     /// so that turning agents off survives a crash.
     agents_saved: AgentsPrefs,
     dialogs: file_dialogs::Launcher,
+    /// The files this copy of the app has open, for the other copies to see (File › Options ›
+    /// General › Open each file in one window only).
+    open_files: SharedOpenFiles,
+    /// Starting that was tried since the setting was last off.
+    open_files_asked: bool,
     #[cfg(target_os = "macos")]
     apple_events: fmv_macos_events::Inbox,
     window_fit: WindowFit,
@@ -171,11 +179,54 @@ impl WindowFit {
     }
 }
 
+impl App {
+    /// While a file opens in one window only: list this copy's documents, and come to the front
+    /// with the one another copy was asked to open.
+    fn share_open_files(&mut self, ctx: &egui::Context) {
+        if !self.word.ui.one_window_per_file {
+            self.open_files.replace(None);
+            self.open_files_asked = false;
+            return;
+        }
+        if self.open_files.borrow().is_none() {
+            // Turned on just now. (A start that failed is tried again only after a change.)
+            if self.open_files_asked || !prefs_enabled() {
+                return;
+            }
+            self.open_files_asked = true;
+            let Some(open) = doc4me_control_key::settings_dir().and_then(|dir| doc4me_open_files::OpenFiles::start(&dir)) else { return };
+            let ctx = ctx.clone();
+            open.on_request(move || ctx.request_repaint());
+            self.open_files.replace(Some(open));
+        }
+        // Not borrowed any longer when the documents below are activated: Open borrows it too.
+        let asked = match &mut *self.open_files.borrow_mut() {
+            Some(open) => {
+                open.set(self.word.session.document_paths());
+                open.requested()
+            }
+            None => return,
+        };
+        for path in &asked {
+            // Open here already, so this only makes it the active document.
+            if self.word.session.find_open(path).is_some() {
+                let _ = self.word.open_from_platform(&path.to_string_lossy(), None);
+            }
+        }
+        if !asked.is_empty() {
+            // Focus skips a minimized window.
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+        }
+    }
+}
+
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.apple_events, &mut self.word, ctx);
         self.word.logic(ctx);
+        self.share_open_files(ctx);
         let agents = agents_prefs(&self.word);
         if agents != self.agents_saved {
             self.agents_saved = agents;
@@ -502,6 +553,22 @@ fn main() -> eframe::Result {
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
         gpu_limits::keep_within_adapter(setup);
     }
+    // A file another copy of the app has open is shown there, and this copy ends before it opens a
+    // window, when the user wants one window per file.
+    let mut open_files = if saved_ui().is_some_and(|ui| ui.one_window_per_file) {
+        doc4me_control_key::settings_dir().and_then(|dir| doc4me_open_files::OpenFiles::start(&dir))
+    } else {
+        None
+    };
+    if let Some(open) = &mut open_files
+        && !files.is_empty()
+    {
+        files.retain(|f| !open.claim(std::path::Path::new(f)));
+        if files.is_empty() && !sample {
+            log::info!("already open in another window");
+            return Ok(());
+        }
+    }
     load_user_fonts();
     let restored = saved_window();
     if let Some(window) = restored {
@@ -538,6 +605,16 @@ fn main() -> eframe::Result {
             let session = if sample { Session::new(doc4me_engine::sample::sample_document()) } else { Session::new_blank_in(region::system()) };
             let (file_dialog, dialogs) = file_dialogs::hook(&cc.egui_ctx);
             let mut app = WordApp::new(session, services(file_dialog, &cc.egui_ctx));
+            if let Some(open) = &open_files {
+                let ctx = cc.egui_ctx.clone();
+                open.on_request(move || ctx.request_repaint());
+            }
+            let open_files_asked = open_files.is_some();
+            let open_files: SharedOpenFiles = std::rc::Rc::new(std::cell::RefCell::new(open_files));
+            let shared = open_files.clone();
+            app.services.show_open_file = Some(Box::new(move |path| {
+                shared.try_borrow().is_ok_and(|open| open.as_ref().is_some_and(|open| open.show_elsewhere(std::path::Path::new(path))))
+            }));
             app.tell_about_font_downloads();
             load_prefs(&mut app);
             app.session.normal_store = normal_store();
@@ -596,6 +673,8 @@ fn main() -> eframe::Result {
                 key_file,
                 agents_saved,
                 dialogs,
+                open_files_asked,
+                open_files,
                 #[cfg(target_os = "macos")]
                 apple_events: apple_events.connect(&cc.egui_ctx),
                 window_fit: WindowFit::new(restored),

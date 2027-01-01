@@ -14,6 +14,19 @@ fn toggle(s: &mut Session, v: &Value, f: fn(&mut crate::ViewState) -> &mut bool)
     Ok(json!({"value": *f(&mut s.view)}))
 }
 
+/// Show or hide the horizontal (`horizontal`) or the vertical ruler; the rulers show while
+/// either is chosen. While the rulers are hidden neither counts as shown, so ticking one shows
+/// that one alone.
+fn one_ruler(s: &mut Session, v: &Value, horizontal: bool) -> CmdResult {
+    if !s.view.ruler {
+        s.view.ruler_horizontal = false;
+        s.view.ruler_vertical = false;
+    }
+    let r = if horizontal { toggle(s, v, |x| &mut x.ruler_horizontal) } else { toggle(s, v, |x| &mut x.ruler_vertical) };
+    s.view.ruler = s.view.ruler_horizontal || s.view.ruler_vertical;
+    r
+}
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("view.marks", "Show/Hide ¶", "Home › Paragraph", |s, v| {
@@ -55,7 +68,21 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value"?: bool (default: switch it)}"#)
         .pure(),
-        CommandSpec::new("view.ruler", "Ruler", "View › Show", |s, v| toggle(s, v, |x| &mut x.ruler)).pure(),
+        CommandSpec::new("view.ruler", "Ruler", "View › Show", |s, v| {
+            let r = toggle(s, v, |x| &mut x.ruler);
+            if s.view.ruler && !s.view.ruler_horizontal && !s.view.ruler_vertical {
+                (s.view.ruler_horizontal, s.view.ruler_vertical) = (true, true);
+            }
+            r
+        })
+        .pure(),
+        // One ruler on its own. Ticking one shows it; unticking the last hides both.
+        CommandSpec::new("view.rulerHorizontal", "Horizontal Ruler", "View › Show", |s, v| one_ruler(s, v, true))
+            .params(r#"{"value"?: bool}"#)
+            .pure(),
+        CommandSpec::new("view.rulerVertical", "Vertical Ruler", "View › Show", |s, v| one_ruler(s, v, false))
+            .params(r#"{"value"?: bool}"#)
+            .pure(),
         // The drawing grid over the page (screen only; never printed or exported).
         CommandSpec::new("view.gridlines", "Gridlines", "View › Show", |s, v| toggle(s, v, |x| &mut x.gridlines))
             .params(r#"{"value"?: bool}"#)
@@ -98,6 +125,13 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("view.onePage", "One Page", "View › Zoom", |s, _| zoom(s, &json!({"value": "onePage"}))).pure(),
         CommandSpec::new("view.multiplePages", "Multiple Pages", "View › Zoom", |s, _| zoom(s, &json!({"value": "multiplePages"}))).pure(),
+        // Multiple Pages like an open book: the cover alone on the right, then facing pairs.
+        CommandSpec::new("view.bookPages", "Book Pages", "View › Zoom", |s, _| {
+            let out = zoom(s, &json!({"value": "multiplePages"}))?;
+            s.view.book_pages = true;
+            Ok(out)
+        })
+        .pure(),
         CommandSpec::new("view.pageWidth", "Page Width", "View › Zoom", |s, _| zoom(s, &json!({"value": "pageWidth"}))).pure(),
         CommandSpec::new("view.darkMode", "Switch Modes", "View › Dark Mode", |s, v| toggle(s, v, |x| &mut x.dark_mode)).pure(),
         CommandSpec::new("view.stylesPane", "Styles Pane", "Home › Styles", |s, v| toggle(s, v, |x| &mut x.styles_pane)).pure(),
@@ -354,6 +388,7 @@ pub(crate) fn restore_zoom(s: &mut Session, z: Zoom) {
     s.view.zoom = z.percent.clamp(10, 500) as f32 / 100.0;
     s.view.fit = fit.into();
     s.view.multi_page = false;
+    s.view.book_pages = false;
     s.view.single_column = fit == "onePage" || fit == "pageWidth";
 }
 
@@ -362,6 +397,7 @@ fn zoom(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(f)) if ["pageWidth", "onePage", "multiplePages", "textWidth"].contains(&f.as_str()) => {
             s.view.fit = f.clone();
             s.view.multi_page = f == "multiplePages";
+            s.view.book_pages = false;
             s.view.single_column = f == "onePage" || f == "pageWidth";
         }
         Some(x) => {
@@ -372,6 +408,7 @@ fn zoom(s: &mut Session, v: &Value) -> CmdResult {
             s.view.zoom = pct / 100.0;
             s.view.fit.clear();
             s.view.multi_page = false;
+            s.view.book_pages = false;
         }
         None => {
             s.push_ui_request(json!({"open": "zoom"}));

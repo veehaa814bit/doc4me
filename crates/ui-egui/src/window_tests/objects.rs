@@ -233,3 +233,34 @@ pub(crate) fn rotation_window(app: WordApp) -> crate::table_border_tests::H {
     }
     h
 }
+
+/// Each arrow key that moves the selected object shows its distances from the paper's edges, as a
+/// drag does, and they go a moment later.
+#[test]
+fn an_arrow_key_nudge_shows_the_distances_for_a_moment() {
+    fn texts(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Text(t) => out.push_str(t.galley.text()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+            _ => {}
+        }
+    }
+    let mut app = WordApp::new(doc4me_engine::Session::new(Document::new()), crate::Services::default());
+    app.run("file.options", json!({"units": "points"})).unwrap();
+    app.run("insert.shape", json!({"kind": "rectangle", "width": 100, "height": 60})).unwrap();
+    app.run("arrange.bounds", json!({"page": 0, "x": 200, "y": 300})).unwrap();
+    app.ui.backstage = false;
+    let mut h = crate::window_rig::builder().with_size(egui::vec2(1440.0, 1100.0)).with_step_dt(0.1).build_app(app);
+    h.run_steps(6);
+    let shown = |h: &egui_kittest::Harness<'_, WordApp>| {
+        let mut out = String::new();
+        h.output().shapes.iter().for_each(|s| texts(&s.shape, &mut out));
+        out.contains("Left: ") && out.contains("Top: 300 pt")
+    };
+    assert!(!shown(&h));
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    assert!(shown(&h), "the distances show");
+    h.run_steps(20);
+    assert!(!shown(&h), "and go");
+}

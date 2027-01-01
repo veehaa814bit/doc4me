@@ -4750,3 +4750,41 @@ spacing	Normal	Звичайний
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Секретність і терміновість
+	Words Containing Find What	Слова, що містять шуканий текст
+	QR Code	QR-код
+	External letter	Зовнішній лист
+	This text is too long for a QR code	Цей текст задовгий для QR-коду
+	This QR code may be hard to scan	Цей QR-код може бути важко сканувати
+	Align Selected Objects	Вирівняти вибрані об’єкти
+	Book Pages	Сторінки книги
+	Distribute Horizontally	Розподілити по горизонталі
+	Distribute Vertically	Розподілити по вертикалі
+	Horizontal Ruler	Горизонтальна лінійка
+	Remove Caption	Видалити підпис
+	Rotate This Page	Повернути цю сторінку
+	Update Caption Numbers	Оновити номери підписів
+	Update Page Numbers Only	Оновити лише номери сторінок
+	Vertical Ruler	Вертикальна лінійка
+	Repeat Caption on Next Page	Повторювати підпис на наступній сторінці
+	Thai vowel or tone mark typed over another replaces it	Тайська голосна або знак тону, введені поверх іншого, замінюють його
+	Flowchart	Блок-схема
+	Vertical Bullet List	Вертикальний маркований список
+	Basic Chevron Process	Простий шевронний процес
+	Organization Chart	Організаційна діаграма
+	Basic Timeline	Проста часова шкала
+	Basic Target	Проста мішень
+	Funnel	Лійка
+	Gear	Шестірня
+	Vertical Process	Вертикальний процес
+	Inverted Pyramid	Перевернута піраміда
+	Horizontal Hierarchy	Горизонтальна ієрархія
+	Linear Venn	Лінійна діаграма Венна
+	Pin to Top	Закріпити вгорі
+	Unpin	Відкріпити
+	Pinned Fonts	Закріплені шрифти
+	Insert Alignment Tab	Вставити табуляцію вирівнювання
+	charts and diagrams can't be rotated	діаграми та схеми не можна повертати
+	Paste into Every Selected Cell	Вставити в кожну виділену клітинку
+	Open each file in one window only	Відкривати кожен файл лише в одному вікні
+	Show comments as markers when the page and the comments don't fit side by side	Показувати примітки позначками, коли сторінка та примітки не вміщаються поруч

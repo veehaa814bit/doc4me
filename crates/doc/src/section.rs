@@ -423,6 +423,7 @@ fn repeated_letter(alphabet: &[char], n: u32) -> String {
 /// Thai letter numbering: ก ข ค ง … ฮ, the consonants in alphabetical order without ฃ, ฅ and ฆ,
 /// as Thai lists and multiple-choice answers are lettered (41 letters, like CSS
 /// `thai-alphabetic`); past ฮ the letters double (กก, ขข …), like `aa`, `bb` in Latin lists.
+/// The repeats start over after 30, as Word's do: item 2001 is ล written 19 times.
 pub fn thai_letters(n: u32) -> String {
     const LETTERS: [char; 41] = [
         'ก', 'ข', 'ค', 'ง', 'จ', 'ฉ', 'ช', 'ซ', 'ฌ', 'ญ', 'ฎ', 'ฏ', 'ฐ', 'ฑ', 'ฒ', 'ณ', 'ด', 'ต', 'ถ', 'ท', 'ธ', 'น', 'บ', 'ป', 'ผ', 'ฝ', 'พ', 'ฟ',
@@ -432,8 +433,7 @@ pub fn thai_letters(n: u32) -> String {
         return String::new();
     }
     let len = LETTERS.len() as u32;
-    let n = n.min(len * 30);
-    let k = (n - 1) / len + 1;
+    let k = ((n - 1) / len) % 30 + 1;
     let c = LETTERS.get(((n - 1) % len) as usize).copied().unwrap_or('ก');
     std::iter::repeat_n(c, k as usize).collect()
 }
@@ -884,6 +884,30 @@ pub struct SectionProps {
     /// The explicit `w:formProt` state, kept separately to preserve absent, true, and false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form_prot: Option<bool>,
+    /// The section holds a page turned on its own (Rotate This Page), so turning it back takes
+    /// the whole section.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
+    /// The break this section starts with was put in by Rotate This Page, and what it replaced:
+    /// turning the page back takes it out again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_break: Option<TurnBreak>,
+}
+
+/// What a section break put in by Rotate This Page changed around it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TurnBreak {
+    /// Nothing: a paragraph ended there anyway.
+    Plain,
+    /// It split a paragraph that ran over two pages.
+    Split,
+    /// It took the place of a page break at the end of a paragraph.
+    Page,
+    /// It took the place of a page break inside a paragraph.
+    PageSplit,
+    /// It stands in a paragraph of its own, added after a table.
+    Added,
 }
 
 fn no_gap(v: &f32) -> bool {
@@ -934,6 +958,8 @@ impl Default for SectionProps {
             compare_title_page: CompareTitlePage::default(),
             form_unprotected: false,
             form_prot: None,
+            turned: false,
+            turn_break: None,
         }
     }
 }

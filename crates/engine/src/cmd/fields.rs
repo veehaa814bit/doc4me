@@ -399,7 +399,10 @@ fn bookmark_fragment(source: &doc4me_doc::Document, name: &str) -> Result<doc4me
         .find(|off| *off > start.off && matches!(para.object_at(*off), Some(InlineObject::BookmarkEnd { name: n }) if n == name))
         .ok_or_else(|| CmdError::Failed(format!("source bookmark `{name}` spans paragraphs, which this link cannot refresh")))?;
     let from = Pos { off: start.off + OBJ.len_utf8(), ..start.clone() };
-    Ok(source.copy_range(&from, &Pos { off: end, ..start }))
+    let mut f = source.copy_range(&from, &Pos { off: end, ..start });
+    // The included text comes without the source's comments, however often it is refreshed.
+    f.comments.clear();
+    Ok(f)
 }
 
 #[cfg(not(target_arch = "wasm32"))]

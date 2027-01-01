@@ -546,6 +546,7 @@ impl AutoCorrectForm {
             "tabIndent": o.tab_indent,
             "headingStyles": o.heading_styles,
             "doubleSpacePeriod": o.double_space_period,
+            "thaiMarks": o.thai_marks,
             "autoAddFirstLetter": o.auto_add_first_letter,
             "autoAddInitialCaps": o.auto_add_initial_caps,
             "autoFormat": o.autoformat,
@@ -590,6 +591,7 @@ fn autocorrect_ui(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) -> bo
             ui.checkbox(&mut o.links, tl!("Internet addresses as links"));
             ui.checkbox(&mut o.bold_italic, tl!("*Bold* and _italic_ with real formatting"));
             ui.checkbox(&mut o.double_space_period, tl!("Add a period with double-space"));
+            ui.checkbox(&mut o.thai_marks, tl!("Thai vowel or tone mark typed over another replaces it"));
             heading(ui, "Apply as you type");
             ui.checkbox(&mut o.bullets, tl!("Automatic bulleted lists"));
             ui.checkbox(&mut o.numbering, tl!("Automatic numbered lists"));

@@ -1086,6 +1086,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-drawingml"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+dependencies = [
+ "chrono",
+ "craft-xml",
+ "kurbo",
+ "log",
+ "serde",
+]
+
+[[package]]
 name = "craft-flow"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
@@ -1488,6 +1500,7 @@ dependencies = [
  "doc4me-doc",
  "doc4me-engine",
  "doc4me-fonts",
+ "doc4me-open-files",
  "doc4me-ui-egui",
  "eframe",
  "egui",
@@ -1546,9 +1559,11 @@ name = "doc4me-doc"
 version = "1.1.4"
 dependencies = [
  "base64 0.22.1",
+ "craft-drawingml",
  "doc4me-chart-format",
  "doc4me-geom",
  "icu_segmenter",
+ "kurbo",
  "log",
  "proptest",
  "serde",
@@ -1583,6 +1598,7 @@ dependencies = [
  "aes",
  "base64 0.22.1",
  "cfb",
+ "craft-drawingml",
  "doc4me-chart-format",
  "doc4me-doc",
  "doc4me-geom",
@@ -1624,6 +1640,7 @@ dependencies = [
  "js-sys",
  "libc",
  "log",
+ "qrcode",
  "quick-xml",
  "regex",
  "regex-automata",
@@ -1721,6 +1738,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "doc4me-open-files"
+version = "1.1.4"
+dependencies = [
+ "getrandom 0.3.4",
+ "log",
+]
+
+[[package]]
 name = "doc4me-pdf"
 version = "1.1.4"
 dependencies = [
@@ -1772,6 +1797,7 @@ name = "doc4me-ui-egui"
 version = "1.1.4"
 dependencies = [
  "accesskit_consumer",
+ "craft-drawingml",
  "doc4me-chart-format",
  "doc4me-doc",
  "doc4me-engine",
@@ -1784,6 +1810,7 @@ dependencies = [
  "egui_kittest",
  "image",
  "js-sys",
+ "kurbo",
  "log",
  "serde",
  "serde_json",
@@ -2110,7 +2137,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3972,7 +3999,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4338,6 +4365,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4646,7 +4679,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4979,8 +5012,8 @@ version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
 dependencies = [
- "foldhash 0.2.0",
- "hashbrown 0.17.1",
+ "foldhash 0.1.5",
+ "hashbrown 0.15.5",
 ]
 
 [[package]]
@@ -5094,7 +5127,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5932,7 +5965,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

@@ -156,6 +156,11 @@ fn borders(app: &mut WordApp, ui: &mut Ui) {
                     params["kind"] = json!(kind);
                     mi(ui, app, label, "table.borders", params);
                 }
+                for (mark, kind) in [("\\", "diagDown"), ("/", "diagUp")] {
+                    let mut params = crate::table_pen::border_params(app);
+                    params["kind"] = json!(kind);
+                    mi(ui, app, &format!("{} ({mark})", tl!("Diagonal")), "table.borders", params);
+                }
                 ui.separator();
                 ui.menu_button(
                     tl!("Style"),

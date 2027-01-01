@@ -4733,3 +4733,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	ಗೌಪ್ಯತೆ ಮತ್ತು ತುರ್ತು
+	Words Containing Find What	ಹುಡುಕುವ ಪಠ್ಯವಿರುವ ಪದಗಳು
+	QR Code	QR Code
+	External letter	ಬಾಹ್ಯ ಪತ್ರ
+	This text is too long for a QR code	ಈ ಪಠ್ಯ QR ಕೋಡ್‌ಗೆ ತುಂಬಾ ಉದ್ದವಾಗಿದೆ
+	This QR code may be hard to scan	ಈ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು ಕಷ್ಟವಾಗಬಹುದು
+	Align Selected Objects	ಆಯ್ದ ವಸ್ತುಗಳನ್ನು ಜೋಡಿಸಿ
+	Book Pages	ಪುಸ್ತಕದ ಪುಟಗಳು
+	Distribute Horizontally	ಅಡ್ಡಲಾಗಿ ಹಂಚಿ
+	Distribute Vertically	ಲಂಬವಾಗಿ ಹಂಚಿ
+	Horizontal Ruler	ಅಡ್ಡ ಅಳತೆಪಟ್ಟಿ
+	Remove Caption	ಶೀರ್ಷಿಕೆ ತೆಗೆದುಹಾಕಿ
+	Rotate This Page	ಈ ಪುಟವನ್ನು ತಿರುಗಿಸಿ
+	Update Caption Numbers	ಶೀರ್ಷಿಕೆ ಸಂಖ್ಯೆಗಳನ್ನು ನವೀಕರಿಸಿ
+	Update Page Numbers Only	ಪುಟ ಸಂಖ್ಯೆಗಳನ್ನು ಮಾತ್ರ ನವೀಕರಿಸಿ
+	Vertical Ruler	ಲಂಬ ಅಳತೆಪಟ್ಟಿ
+	Repeat Caption on Next Page	ಮುಂದಿನ ಪುಟದಲ್ಲಿ ಶೀರ್ಷಿಕೆಯನ್ನು ಪುನರಾವರ್ತಿಸಿ
+	Thai vowel or tone mark typed over another replaces it	ಇನ್ನೊಂದರ ಮೇಲೆ ಟೈಪ್ ಮಾಡಿದ ಥಾಯ್ ಸ್ವರ ಅಥವಾ ಧ್ವನಿ ಚಿಹ್ನೆ ಅದನ್ನು ಬದಲಿಸುತ್ತದೆ
+	Flowchart	ಫ್ಲೋಚಾರ್ಟ್
+	Vertical Bullet List	ಲಂಬ ಬುಲೆಟ್ ಪಟ್ಟಿ
+	Basic Chevron Process	ಮೂಲ ಶೆವ್ರಾನ್ ಪ್ರಕ್ರಿಯೆ
+	Organization Chart	ಸಂಸ್ಥೆಯ ಚಾರ್ಟ್
+	Basic Timeline	ಮೂಲ ಕಾಲರೇಖೆ
+	Basic Target	ಮೂಲ ಗುರಿ
+	Funnel	ಆಲಿಕೆ
+	Gear	ಗೇರ್
+	Vertical Process	ಲಂಬ ಪ್ರಕ್ರಿಯೆ
+	Inverted Pyramid	ತಲೆಕೆಳಗಾದ ಪಿರಮಿಡ್
+	Horizontal Hierarchy	ಅಡ್ಡ ಶ್ರೇಣಿ
+	Linear Venn	ರೇಖೀಯ ವೆನ್
+	Pin to Top	ಮೇಲೆ ಪಿನ್ ಮಾಡಿ
+	Unpin	ಅನ್‌ಪಿನ್ ಮಾಡಿ
+	Pinned Fonts	ಪಿನ್ ಮಾಡಿದ ಫಾಂಟ್‌ಗಳು
+	Insert Alignment Tab	ಜೋಡಣೆ ಟ್ಯಾಬ್ ಸೇರಿಸಿ
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	ಆಯ್ಕೆಮಾಡಿದ ಪ್ರತಿ ಕೋಶಕ್ಕೆ ಅಂಟಿಸಿ
+	Open each file in one window only	ಪ್ರತಿ ಫೈಲನ್ನು ಒಂದೇ ಕಿಟಕಿಯಲ್ಲಿ ತೆರೆಯಿರಿ
+	Show comments as markers when the page and the comments don't fit side by side	ಪುಟ ಮತ್ತು ಟಿಪ್ಪಣಿಗಳು ಅಕ್ಕಪಕ್ಕದಲ್ಲಿ ಹಿಡಿಸದಿದ್ದಾಗ ಟಿಪ್ಪಣಿಗಳನ್ನು ಗುರುತುಗಳಾಗಿ ತೋರಿಸಿ

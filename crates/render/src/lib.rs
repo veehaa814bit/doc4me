@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use doc4me_doc::Document;
 use doc4me_doc::para::ShapeKind;
+use doc4me_doc::preset::Form;
 use doc4me_doc::props::Rgb;
 use doc4me_fonts::FontDb;
 use doc4me_layout::Page;
@@ -357,8 +358,14 @@ fn raster_page(doc: &Document, page: &Page, (w16, h16): (u16, u16), view: Affine
         media::draw_page_picture(&mut ctx, doc, page, view);
     }
     let visible = view.inverse().transform_rect_bbox(kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64)).inflate(40.0, 40.0);
+    if let Some(marks) = &doc.settings.official_marks {
+        draw_official_marks(&mut ctx, view, page, marks, opts);
+    }
     if let Some(wm) = &doc.settings.watermark {
-        draw_watermark(&mut ctx, view, page, wm, opts);
+        match &wm.picture {
+            Some(pic) => draw_watermark_picture(&mut ctx, doc, view, page, pic, &visible, opts),
+            None => draw_watermark(&mut ctx, view, page, wm, opts),
+        }
     }
     // A dimmed layer is drawn whole, then faded once, so its overlaps don't darken.
     let layers = page_layers(doc, page, &opts.display);
@@ -408,14 +415,14 @@ pub fn background_at(doc: &Document, page: &Page, opts: &RenderOptions, x: f32, 
 
 /// The opacity at `p` of a fill with soft edges `radius` deep: the same inset silhouettes and
 /// paints the page is drawn with.
-fn soft_fill_alpha(rect: doc4me_geom::Rect, kind: ShapeKind, corner: Option<u32>, radius: f32, fill: &Paint, p: doc4me_geom::Point) -> f32 {
+fn soft_fill_alpha(rect: doc4me_geom::Rect, kind: ShapeKind, form: Form<'_>, radius: f32, fill: &Paint, p: doc4me_geom::Point) -> f32 {
     let radius = radius.min(rect.w.min(rect.h) / 2.0).max(0.0);
     let frame = kurbo_rect(&rect);
     let point = kurbo::Point::new(p.x as f64, p.y as f64);
     let mut opacity = 0.0;
     for (grow, paint) in fill.soft_bands(radius) {
         let inset = frame.inflate(grow as f64, grow as f64);
-        if inset.width() > 0.0 && inset.height() > 0.0 && shape_path_with_corner(kind, inset, corner).contains(point) {
+        if inset.width() > 0.0 && inset.height() > 0.0 && shape_path_in(kind, inset, form).contains(point) {
             opacity += (1.0 - opacity) * paint.at(p.x, p.y).1;
         }
     }
@@ -439,11 +446,12 @@ fn blend_backgrounds(items: &[Draw], p: doc4me_geom::Point, opts: &RenderOptions
             Draw::Shape { rect, kind, fill: Some(fill), corner, effects, look, .. }
                 if *kind != ShapeKind::Line
                     && rect.contains(p)
-                    && shape_path_with_corner(*kind, kurbo_rect(rect), *corner).contains(kurbo::Point::new(p.x as f64, p.y as f64)) =>
+                    && shape_path_in(*kind, kurbo_rect(rect), look.form(*corner)).contains(kurbo::Point::new(p.x as f64, p.y as f64)) =>
             {
                 let paint = look.fill_paint(*fill);
                 let (color, alpha) = paint.at(p.x, p.y);
-                let alpha = effects.sanitized().soft_edge.map_or(alpha, |radius| soft_fill_alpha(*rect, *kind, *corner, radius, &paint, p));
+                let alpha =
+                    effects.sanitized().soft_edge.map_or(alpha, |radius| soft_fill_alpha(*rect, *kind, look.form(*corner), radius, &paint, p));
                 (opts.ink(color), alpha)
             }
             Draw::Clip { rect, items } if rect.contains(p) => {
@@ -560,6 +568,75 @@ pub fn render_text_line(face: &doc4me_fonts::FontFace, text: &str, size: f32, w:
     Rendered { width: w16 as u32, height: h16 as u32, pixels }
 }
 
+/// A picture watermark: centred in the page's text area at [`WatermarkPicture::size_in`], pale
+/// when washed out. Drawn like a picture in the text, so the same decoding limits apply.
+fn draw_watermark_picture(
+    ctx: &mut RenderContext,
+    doc: &Document,
+    view: Affine,
+    page: &Page,
+    pic: &doc4me_doc::WatermarkPicture,
+    visible: &kurbo::Rect,
+    opts: &RenderOptions,
+) {
+    if !doc.media.contains_key(&pic.media) {
+        return;
+    }
+    let b = page.body;
+    let (w, h) = pic.size_in(b.w, b.h);
+    let (cx, cy) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
+    if !(cx.is_finite() && cy.is_finite()) {
+        return;
+    }
+    let rect = doc4me_geom::Rect::new(cx - w / 2.0, cy - h / 2.0, w, h);
+    let it = Draw::Image {
+        rect,
+        media: pic.media.clone(),
+        crop: [0.0; 4],
+        alpha: pic.alpha(),
+        fx: Default::default(),
+        alt: String::new(),
+        decorative: true,
+        link: None,
+    };
+    draw(ctx, doc, &it, view, visible, opts);
+}
+
+/// The secrecy and urgency stamps ([`doc4me_doc::OfficialMarks`]): bold red type in the
+/// page's top and bottom margins, emboldened when the font has no bold face.
+fn draw_official_marks(ctx: &mut RenderContext, view: Affine, page: &Page, marks: &doc4me_doc::OfficialMarks, opts: &RenderOptions) {
+    use doc4me_doc::OfficialMarks;
+    let b = page.body;
+    for (text, place) in marks.marks() {
+        let text: String = text.chars().take(40).collect();
+        let face = doc4me_fonts::word::resolve_weight_for_text(OfficialMarks::FONT, &text, true).face;
+        let glyphs = doc4me_fonts::shape(&face, &text, &[], |c| c);
+        let upem = face.upem.max(1.0);
+        let size = OfficialMarks::SIZE as f64;
+        let k = size / upem;
+        let width: f64 = glyphs.iter().map(|g| g.x_advance as f64).sum::<f64>() * k;
+        if !width.is_finite() || width <= 0.0 {
+            continue;
+        }
+        let (x0, y) = OfficialMarks::origin(place, width as f32, page.h.min(2000.0), (b.x, b.y, b.w, b.h));
+        ctx.set_paint(color(opts.ink(OfficialMarks::COLOR), 1.0));
+        let db = FontDb::global();
+        let embolden = face.weight < 600.0;
+        let mut x = x0 as f64;
+        for g in &glyphs {
+            let o = db.outline(&face, g.gid);
+            let at = view * Affine::translate((x + g.x_offset as f64 * k, y as f64 - g.y_offset as f64 * k)) * Affine::scale(k);
+            ctx.set_transform(at);
+            ctx.fill_path(&o);
+            if embolden {
+                ctx.set_stroke(kurbo::Stroke::new(upem * 0.03));
+                ctx.stroke_path(&o);
+            }
+            x += g.x_advance as f64 * k;
+        }
+    }
+}
+
 fn draw_watermark(ctx: &mut RenderContext, view: Affine, page: &Page, wm: &doc4me_doc::Watermark, opts: &RenderOptions) {
     let r = doc4me_fonts::word::resolve_for_text(&wm.font, &wm.text);
     let face = r.face;
@@ -570,28 +647,29 @@ fn draw_watermark(ctx: &mut RenderContext, view: Affine, page: &Page, wm: &doc4m
         return;
     }
     // The document page, not a Print Markup area beside it. The text is stretched over its box:
-    // its advance across the box, its em down it with the em's foot on the box's bottom; the box
+    // its advance across the box, its em down it ([`stretched_baseline`](doc4me_fonts::word::stretched_baseline)); the box
     // is centred on the margins and, when diagonal, turned 45°.
     let pw = (page.w - page.markup.max(0.0)).max(1.0) as f64;
     let [bw, bh] = wm.frame(pw as f32, page.h).map(f64::from);
     let size = bh.min(2000.0);
     let k = size / upem;
     let stretch = bw / (raw_w * size);
-    let descent = (doc4me_fonts::word::line_metrics(&face).1 / upem).clamp(0.0, 1.0);
+    let foot = doc4me_fonts::word::stretched_baseline(&face, &glyphs);
     let angle = if wm.diagonal { -std::f64::consts::FRAC_PI_4 } else { 0.0 };
     let b = page.body;
     let (cx, cy) =
         if b.w > 0.0 && b.h > 0.0 { (f64::from(b.x + b.w / 2.0), f64::from(b.y + b.h / 2.0)) } else { (pw / 2.0, page.h.min(2000.0) as f64 / 2.0) };
     let base = Affine::translate((cx, cy))
         * Affine::rotate(angle)
-        * Affine::translate((-bw / 2.0, bh / 2.0 - descent * bh))
+        * Affine::translate((-bw / 2.0, bh / 2.0 - foot * bh))
         * Affine::scale_non_uniform(stretch, 1.0);
     ctx.set_paint(color(opts.ink(wm.color), if wm.semitransparent { 0.35 } else { 0.8 }));
     let db = FontDb::global();
     let mut x = 0.0;
     for g in &glyphs {
         let o = db.outline(&face, g.gid);
-        ctx.set_transform(view * base * Affine::translate((x, 0.0)) * Affine::scale(k));
+        let at = (x + f64::from(g.x_offset) * k, -f64::from(g.y_offset) * k);
+        ctx.set_transform(view * base * Affine::translate(at) * Affine::scale(k));
         ctx.fill_path(&o);
         x += g.x_advance as f64 * k;
     }
@@ -1030,7 +1108,8 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
         }
         Draw::Shape { rect, kind, fill, stroke, stroke_width, effects, corner, look } => {
             let r = kurbo::Rect::new(rect.x as f64, rect.y as f64, rect.right() as f64, rect.bottom() as f64);
-            let path = shape_path_with_corner(*kind, r, *corner);
+            let form = look.form(*corner);
+            let path = shape_path_in(*kind, r, form);
             if !path_extent_ok(view, &path) {
                 return;
             }
@@ -1046,11 +1125,11 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                         let grow = g + if stroke.is_some() { sw / 2.0 } else { 0.0 };
                         let rr = r.inflate(grow, grow) + d;
                         if rr.width() > 0.0 && rr.height() > 0.0 {
-                            ctx.fill_path(&shape_path_with_corner(*kind, rr, *corner));
+                            ctx.fill_path(&shape_path_in(*kind, rr, form));
                         }
                     } else if sw + 2.0 * g > 0.05 {
                         ctx.set_stroke(kurbo::Stroke::new(sw + 2.0 * g));
-                        ctx.stroke_path(&shape_path_with_corner(*kind, r + d, *corner));
+                        ctx.stroke_path(&shape_path_in(*kind, r + d, form));
                     }
                 };
                 if let Some(sh) = fx.shadow {
@@ -1074,9 +1153,13 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                     let rr = r.inflate(g as f64, g as f64);
                     if rr.width() > 0.0 && rr.height() > 0.0 {
                         set_paint(ctx, &p, opts);
-                        ctx.fill_path(&shape_path_with_corner(*kind, rr, *corner));
+                        ctx.fill_path(&shape_path_in(*kind, rr, form));
                     }
                 }
+                return;
+            }
+            if let ShapeKind::Preset(id) = kind {
+                draw_preset(ctx, *id, r, (*fill, *stroke, *stroke_width), look, opts);
                 return;
             }
             if let Some(f) = fill {
@@ -1142,9 +1225,42 @@ fn ink_path(pts: &[(f32, f32)]) -> Option<BezPath> {
     Some(p)
 }
 
+/// A standard shape face by face: its fills, each with the shading the standard gives it, then the
+/// outlines over them.
+fn draw_preset(
+    ctx: &mut RenderContext,
+    id: doc4me_doc::preset::PresetId,
+    r: kurbo::Rect,
+    (fill, stroke, stroke_width): (Option<Rgb>, Option<Rgb>, f32),
+    look: &doc4me_layout::display::ShapeLook,
+    opts: &RenderOptions,
+) {
+    let to = Affine::translate((r.x0, r.y0));
+    let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
+    for face in id.faces(r.width(), r.height(), &look.adjust) {
+        let path = to * face.path;
+        if let (Some(f), true) = (fill, face.fill) {
+            ctx.set_fill_rule(if face.even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
+            set_paint(ctx, &look.fill_paint(f), opts);
+            ctx.fill_path(&path);
+            if face.shade != 0.0 {
+                let over = if face.shade > 0.0 { Rgb::WHITE } else { Rgb::BLACK };
+                ctx.set_paint(color(opts.ink(over), face.shade.abs() * look.fill_alpha));
+                ctx.fill_path(&path);
+            }
+            ctx.set_fill_rule(peniko::Fill::NonZero);
+        }
+        if let (Some(s), true) = (stroke, face.stroke) {
+            ctx.set_paint(color(opts.ink(s), look.stroke_alpha));
+            ctx.set_stroke(dashed(kurbo::Stroke::new(width as f64), width, look, &path));
+            ctx.stroke_path(&path);
+        }
+    }
+}
+
 /// Outline of a basic shape in a rectangle.
 pub fn shape_path(kind: ShapeKind, r: kurbo::Rect) -> BezPath {
-    shape_path_with_corner(kind, r, None)
+    shape_path_in(kind, r, Form::default())
 }
 
 /// `stroke` with a shape outline's caps and dashes, to go along `path`.
@@ -1159,7 +1275,9 @@ fn dashed(stroke: kurbo::Stroke, width: f32, look: &doc4me_layout::display::Shap
     if lengths.is_empty() { stroke } else { stroke.with_dashes(0.0, safe_dashes(lengths.into_iter().map(f64::from), path_len_bound(path))) }
 }
 
-fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) -> BezPath {
+/// [`shape_path`] with the shape's rounded corner and adjust values.
+fn shape_path_in(kind: ShapeKind, r: kurbo::Rect, form: Form<'_>) -> BezPath {
+    let corner = form.corner;
     let (cx, cy) = (r.center().x, r.center().y);
     let poly = |pts: &[(f64, f64)]| {
         let mut p = BezPath::new();
@@ -1234,6 +1352,16 @@ fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) 
             p.close_path();
             p
         }
+        ShapeKind::Preset(id) => {
+            let mut p = BezPath::new();
+            let faces = id.faces(r.width(), r.height(), form.adjust);
+            let filled = faces.iter().any(|f| f.fill);
+            for f in faces.iter().filter(|f| f.fill || !filled) {
+                p.extend(f.path.iter());
+            }
+            p.apply_affine(Affine::translate((r.x0, r.y0)));
+            p
+        }
         // The outer rectangle, and the hole wound the other way: a hole under either fill rule.
         ShapeKind::Frame => {
             let mut p = r.to_path(0.1);
@@ -1290,6 +1418,34 @@ mod tests {
     use super::*;
     use doc4me_layout::display::page_display;
     use doc4me_layout::{LayoutCache, LayoutOptions, layout};
+
+    /// Thai fonts leave half an em under the line, which put a watermark's letters over the top of
+    /// its box: to the left of the middle, and off the paper when the text was short.
+    #[test]
+    fn a_short_watermark_is_in_the_middle_of_the_page() {
+        for (text, font, diagonal) in [
+            ("ร่าง", "Sarabun", true),
+            ("ลับ", "TH Sarabun New", true),
+            ("ร่าง", "Sarabun", false),
+            ("IT", "Sarabun", true),
+            ("DRAFT", "Calibri", true),
+            ("DRAFT", "Calibri", false),
+        ] {
+            let mut d = Document::new();
+            d.settings.watermark = Some(doc4me_doc::Watermark { text: text.into(), font: font.into(), diagonal, ..Default::default() });
+            let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+            let r = render_page(&d, &l.pages[0], 0.5, &RenderOptions::default());
+            let (w, h) = (r.width as usize, r.height as usize);
+            let inked: Vec<(usize, usize)> = (0..w * h).filter(|i| r.pixels[i * 4] < 250).map(|i| (i % w, i / w)).collect();
+            let span = |v: fn(&(usize, usize)) -> usize| (inked.iter().map(v).min().unwrap(), inked.iter().map(v).max().unwrap());
+            let (x, y) = (span(|p| p.0), span(|p| p.1));
+            assert!(x.0 > 0 && y.0 > 0 && x.1 + 1 < w && y.1 + 1 < h, "{text} {font}: runs off the page {x:?} {y:?}");
+            for ((a, b), side) in [(x, w), (y, h)] {
+                let middle = (a + b) as f64 / 2.0 / side as f64;
+                assert!((middle - 0.5).abs() < 0.07, "{text} {font} diagonal {diagonal}: middle at {middle}");
+            }
+        }
+    }
 
     #[test]
     fn table_border_patterns_are_distinct_in_both_directions() {

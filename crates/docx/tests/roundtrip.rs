@@ -1525,6 +1525,7 @@ fn watermark_roundtrips() {
             color: Rgb(0x80, 0x10, 0x20),
             diagonal: false,
             semitransparent: false,
+            picture: None,
         },
     ] {
         let mut d = Document::from_text("Body");

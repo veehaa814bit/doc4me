@@ -30,6 +30,7 @@ pub enum InsertDialog {
     CrossRef(crate::dialogs_quick::CrossRefForm),
     ChartTitle(crate::dialogs_quick::ChartTitleForm),
     CellMargins(crate::dialogs_quick::CellMarginsForm),
+    QrCode(crate::qr::QrForm),
 }
 
 impl InsertDialog {
@@ -49,6 +50,7 @@ impl InsertDialog {
             InsertDialog::CrossRef(_) => "crossReference",
             InsertDialog::ChartTitle(_) => "chartTitle",
             InsertDialog::CellMargins(_) => "tableCellMargins",
+            InsertDialog::QrCode(_) => "qrCode",
         }
     }
 
@@ -69,13 +71,14 @@ impl InsertDialog {
             InsertDialog::CrossRef(_) => "Cross-reference",
             InsertDialog::ChartTitle(_) => "Edit Chart Title",
             InsertDialog::CellMargins(_) => "Cell Margins",
+            InsertDialog::QrCode(_) => "QR Code",
         }
     }
 }
 
 /// The dialog `ui.dialog` opens by `name`: `columns`, `dropCap`, `symbol`, `specialCharacters`, `field`,
 /// `insertChart`, `changeChartType`, `chartData` or `chartTitle` (the last three for the selected
-/// chart), `insertSmartArt`, `dateTime`, `crossReference` or `tableCellMargins` (in a table).
+/// chart), `insertSmartArt`, `dateTime`, `crossReference`, `tableCellMargins` (in a table) or `qrCode`.
 pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
     Some(match name {
         "columns" => InsertDialog::Columns(ColumnsForm::read(app)),
@@ -93,6 +96,7 @@ pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
         "crossReference" => InsertDialog::CrossRef(crate::dialogs_quick::CrossRefForm::new(app)),
         "chartTitle" => InsertDialog::ChartTitle(crate::dialogs_quick::ChartTitleForm::new(app)?),
         "tableCellMargins" => InsertDialog::CellMargins(crate::dialogs_quick::CellMarginsForm::new(app)?),
+        "qrCode" => InsertDialog::QrCode(crate::qr::QrForm::new(app)),
         _ => return None,
     })
 }
@@ -123,6 +127,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut InsertDialog) -> bool {
         InsertDialog::CrossRef(f) => crate::dialogs_quick::cross_ref_ui(app, ui, f),
         InsertDialog::ChartTitle(f) => crate::dialogs_quick::chart_title_ui(app, ui, f),
         InsertDialog::CellMargins(f) => crate::dialogs_quick::cell_margins_ui(app, ui, f),
+        InsertDialog::QrCode(f) => crate::qr::body(app, ui, f),
     }
 }
 

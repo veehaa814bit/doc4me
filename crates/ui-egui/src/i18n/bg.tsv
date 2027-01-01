@@ -4738,3 +4738,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Секретност и спешност
+	Words Containing Find What	Думи, съдържащи търсения текст
+	QR Code	QR код
+	External letter	Външно писмо
+	This text is too long for a QR code	Този текст е твърде дълъг за QR код
+	This QR code may be hard to scan	Този QR код може да се сканира трудно
+	Align Selected Objects	Подравни избраните обекти
+	Book Pages	Страници като книга
+	Distribute Horizontally	Разпредели хоризонтално
+	Distribute Vertically	Разпредели вертикално
+	Horizontal Ruler	Хоризонтална линийка
+	Remove Caption	Премахни надписа
+	Rotate This Page	Завърти тази страница
+	Update Caption Numbers	Актуализирай номерата на надписите
+	Update Page Numbers Only	Актуализирай само номерата на страниците
+	Vertical Ruler	Вертикална линийка
+	Repeat Caption on Next Page	Повтаряне на надписа на следващата страница
+	Thai vowel or tone mark typed over another replaces it	Тайска гласна или знак за тон, въведени върху друг, го заместват
+	Flowchart	Блок-схема
+	Vertical Bullet List	Вертикален списък с водещи символи
+	Basic Chevron Process	Основен процес със стрелки
+	Organization Chart	Организационна диаграма
+	Basic Timeline	Основна времева линия
+	Basic Target	Основна мишена
+	Funnel	Фуния
+	Gear	Зъбно колело
+	Vertical Process	Вертикален процес
+	Inverted Pyramid	Обърната пирамида
+	Horizontal Hierarchy	Хоризонтална йерархия
+	Linear Venn	Линейна диаграма на Вен
+	Pin to Top	Закачи най-горе
+	Unpin	Откачи
+	Pinned Fonts	Закачени шрифтове
+	Insert Alignment Tab	Вмъкване на табулатор за подравняване
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Поставяне във всяка избрана клетка
+	Open each file in one window only	Отваряне на всеки файл само в един прозорец
+	Show comments as markers when the page and the comments don't fit side by side	Показване на коментарите като маркери, когато страницата и коментарите не се побират една до друга

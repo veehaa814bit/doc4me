@@ -4733,3 +4733,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	기밀 및 긴급 등급
+	Words Containing Find What	찾을 내용이 포함된 단어
+	QR Code	QR 코드
+	External letter	외부 공문
+	This text is too long for a QR code	이 텍스트는 QR 코드에 넣기에 너무 깁니다
+	This QR code may be hard to scan	이 QR 코드는 스캔하기 어려울 수 있습니다
+	Align Selected Objects	선택한 개체 맞춤
+	Book Pages	책 페이지
+	Distribute Horizontally	가로 간격을 동일하게
+	Distribute Vertically	세로 간격을 동일하게
+	Horizontal Ruler	가로 눈금자
+	Remove Caption	캡션 제거
+	Rotate This Page	이 페이지 회전
+	Update Caption Numbers	캡션 번호 업데이트
+	Update Page Numbers Only	페이지 번호만 업데이트
+	Vertical Ruler	세로 눈금자
+	Repeat Caption on Next Page	다음 페이지에서 캡션 반복
+	Thai vowel or tone mark typed over another replaces it	다른 기호 위에 입력한 태국어 모음이나 성조 기호가 그 기호를 바꿈
+	Flowchart	순서도
+	Vertical Bullet List	세로 글머리 기호 목록
+	Basic Chevron Process	기본 갈매기형 프로세스
+	Organization Chart	조직도
+	Basic Timeline	기본 시간 표시줄
+	Basic Target	기본 과녁
+	Funnel	깔때기
+	Gear	톱니바퀴
+	Vertical Process	세로 프로세스
+	Inverted Pyramid	역피라미드
+	Horizontal Hierarchy	가로 계층 구조
+	Linear Venn	선형 벤 다이어그램
+	Pin to Top	맨 위에 고정
+	Unpin	고정 해제
+	Pinned Fonts	고정된 글꼴
+	Insert Alignment Tab	맞춤 탭 삽입
+	charts and diagrams can't be rotated	차트와 다이어그램은 회전할 수 없습니다
+	Paste into Every Selected Cell	선택한 모든 셀에 붙여넣기
+	Open each file in one window only	각 파일을 한 창에서만 열기
+	Show comments as markers when the page and the comments don't fit side by side	페이지와 메모가 나란히 들어가지 않으면 메모를 표식으로 표시

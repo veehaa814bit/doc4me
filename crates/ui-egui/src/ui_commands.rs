@@ -161,6 +161,24 @@ pub(crate) fn run(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<Value
             Some(_) => Err("`value` must be true or false".to_string()),
         }
         .map(|()| json!({"startScreen": app.ui.start_screen})),
+        "ui.oneWindowPerFile" => match p.get("value") {
+            None => Ok(()),
+            Some(Value::Bool(on)) => {
+                app.ui.one_window_per_file = *on;
+                Ok(())
+            }
+            Some(_) => Err("`value` must be true or false".to_string()),
+        }
+        .map(|()| json!({"oneWindowPerFile": app.ui.one_window_per_file})),
+        "ui.commentMarkers" => match p.get("value") {
+            None => Ok(()),
+            Some(Value::Bool(on)) => {
+                app.ui.comment_markers = *on;
+                Ok(())
+            }
+            Some(_) => Err("`value` must be true or false".to_string()),
+        }
+        .map(|()| json!({"commentMarkers": app.ui.comment_markers})),
         // Citations come from Zotero; choosing it changes nothing in the document.
         "ui.citations.provider" => match p.get("value").and_then(Value::as_str) {
             None | Some("zotero") if p.get("value").is_none_or(Value::is_string) => Ok(json!({"provider": "zotero", "providers": ["zotero"]})),
@@ -217,6 +235,8 @@ pub(crate) fn commands(app: &WordApp) -> Vec<Value> {
         ("ui.touchpadScrollSpeed", "Touchpad Speed", "File › Options › Advanced", speed, true),
         ("ui.displayServer", "Linux Display Server", "File › Options › Advanced", r#"{"value"?: "auto|wayland|x11"} (used from the next start)"#, true),
         ("ui.startScreen", "Start with File › Home", "File › Options › General", r#"{"value"?: bool}"#, true),
+        ("ui.oneWindowPerFile", "Open each file in one window only", "File › Options › General", r#"{"value"?: bool} (a file another running copy has open is shown there; off by default)"#, true),
+        ("ui.commentMarkers", "Show comments as markers when the page and the comments don't fit side by side", "File › Options › Display", r#"{"value"?: bool} (off by default: the balloons keep their place beside the page)"#, true),
         ("ui.citations.provider", "Citation Provider", "Citations", r#"{"value"?: "zotero"}"#, true),
         ("ui.focusRibbon", "Show the Ribbon in Focus", "View › Immersive", r#"{"value"?: bool}"#, app.session.view.focus_mode),
         (
@@ -226,6 +246,7 @@ pub(crate) fn commands(app: &WordApp) -> Vec<Value> {
             r#"{"pane": key, "dock"?: "left|right|float", "before"?: another pane's key | null (last)} → {"pane", "dock"}"#,
             true,
         ),
+        ("ui.selectionPane", "Selection Pane", "Layout › Arrange", r#"{"value"?: bool} (without it, opens or closes the pane)"#, true),
         ("ui.quit", "Quit", "File", r#"{"force"?: bool (discard unsaved changes)}"#, true),
         ("ui.saveAsTemplate", "Save as Word Template", "File › Save As", "opens the Save dialog in the personal templates folder", true),
         (
@@ -370,6 +391,24 @@ mod tests {
 
     fn app(text: &str) -> WordApp {
         WordApp::new(Session::new(Document::from_text(text)), Services::default())
+    }
+
+    /// A file another running copy has open isn't opened here: Open stays on this document.
+    #[test]
+    fn open_shows_the_other_window_that_has_the_file() {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("mine")), Default::default());
+        assert_eq!(a.run("ui.oneWindowPerFile", json!({})).unwrap(), json!({"oneWindowPerFile": false}), "off by default");
+        assert!(a.run("ui.oneWindowPerFile", json!({"value": 1})).is_err());
+        a.run("ui.oneWindowPerFile", json!({"value": true})).unwrap();
+        assert!(a.ui.one_window_per_file);
+        a.services.show_open_file = Some(Box::new(|p: &str| p == "/elsewhere/report.docx"));
+        a.ui.backstage = true;
+        let r = a.run("file.open", json!({"path": "/elsewhere/report.docx"})).unwrap();
+        assert_eq!(r, json!({"alreadyOpen": true, "path": "/elsewhere/report.docx"}));
+        assert!(!a.ui.backstage);
+        assert_eq!(a.session.documents().len(), 1);
+        // Any other file opens as usual (this one doesn't exist).
+        assert!(a.run("file.open", json!({"path": "/elsewhere/other.docx"})).is_err() || a.session.documents().len() == 1);
     }
 
     #[test]

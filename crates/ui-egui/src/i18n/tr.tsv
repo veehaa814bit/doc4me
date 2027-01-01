@@ -4766,3 +4766,41 @@ spacing	Normal	Normal
 	Use the printer's own settings	Yazıcının kendi ayarlarını kullan
 	whole cells can't be moved this way; use Cut or Copy, then Paste	Tüm hücreler bu yolla taşınamaz; Kes veya Kopyala'yı, ardından Yapıştır'ı kullanın
 	Item {n}	{n}. öğe
+	Secrecy and Urgency	Gizlilik ve İvedilik
+	Words Containing Find What	Aranan Metni İçeren Sözcükler
+	QR Code	QR Kodu
+	External letter	Dış yazı
+	This text is too long for a QR code	Bu metin bir QR kodu için çok uzun
+	This QR code may be hard to scan	Bu QR kodunu taramak zor olabilir
+	Align Selected Objects	Seçili Nesneleri Hizala
+	Book Pages	Kitap Sayfaları
+	Distribute Horizontally	Yatay Olarak Dağıt
+	Distribute Vertically	Dikey Olarak Dağıt
+	Horizontal Ruler	Yatay Cetvel
+	Remove Caption	Resim Yazısını Kaldır
+	Rotate This Page	Bu Sayfayı Döndür
+	Update Caption Numbers	Resim Yazısı Numaralarını Güncelle
+	Update Page Numbers Only	Yalnızca Sayfa Numaralarını Güncelle
+	Vertical Ruler	Dikey Cetvel
+	Repeat Caption on Next Page	Resim yazısını sonraki sayfada yinele
+	Thai vowel or tone mark typed over another replaces it	Başkasının üzerine yazılan Tayca sesli harf veya ton işareti onun yerini alır
+	Flowchart	Akış şeması
+	Vertical Bullet List	Dikey Madde İşaretli Liste
+	Basic Chevron Process	Temel Köşeli Çift Ayraç Süreci
+	Organization Chart	Kuruluş Şeması
+	Basic Timeline	Temel Zaman Çizelgesi
+	Basic Target	Temel Hedef
+	Funnel	Huni
+	Gear	Dişli
+	Vertical Process	Dikey Süreç
+	Inverted Pyramid	Ters Piramit
+	Horizontal Hierarchy	Yatay Hiyerarşi
+	Linear Venn	Doğrusal Venn
+	Pin to Top	Üste Sabitle
+	Unpin	Sabitlemeyi Kaldır
+	Pinned Fonts	Sabitlenen Yazı Tipleri
+	Insert Alignment Tab	Hizalama Sekmesi Ekle
+	charts and diagrams can't be rotated	grafikler ve diyagramlar döndürülemez
+	Paste into Every Selected Cell	Seçili Her Hücreye Yapıştır
+	Open each file in one window only	Her dosyayı yalnızca tek pencerede aç
+	Show comments as markers when the page and the comments don't fit side by side	Sayfa ve açıklamalar yan yana sığmadığında açıklamaları işaret olarak göster

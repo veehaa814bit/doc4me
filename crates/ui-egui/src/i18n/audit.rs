@@ -183,6 +183,8 @@ impl Exempt {
                 doc4me_doc::math_symbols::symbol(&name).is_some()
             })
             || matches!(plain, "Doc4Me" | "Doc4Me User" | "https://" | "auto" | "I. II. III." | "i. ii. iii.")
+            || matches!(plain, "SIPA" | "TLWG" | "Google") // who made a font: names
+            || include_str!("partial_names.txt").lines().any(|l| l.split('\t').next() == Some(plain)) // shown where translated, or in English
             || plain == "CONFIDENTIAL" // the watermark dialog's text: document content, kept as typed
             || plain == "Figure 1" // the caption dialog's sample: the label goes into the document as is
     }

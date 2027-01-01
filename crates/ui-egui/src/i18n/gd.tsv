@@ -4736,3 +4736,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Dìomhaireachd agus èiginn
+	Words Containing Find What	Faclan sa bheil an teacsa luirg
+	QR Code	QR Code
+	External letter	Litir on taobh a-muigh
+	This text is too long for a QR code	Tha an teacsa seo ro fhada airson còd QR
+	This QR code may be hard to scan	Dh'fhaoidte gum bi e doirbh an còd QR seo a sganadh
+	Align Selected Objects	Co-thaobhaich na h-oibseactan a thagh thu
+	Book Pages	Duilleagan leabhair
+	Distribute Horizontally	Sgaoil gu còmhnard
+	Distribute Vertically	Sgaoil gu h-inghearach
+	Horizontal Ruler	Rùilear còmhnard
+	Remove Caption	Thoir air falbh an caipsean
+	Rotate This Page	Cuairtich an duilleag seo
+	Update Caption Numbers	Ùraich àireamhan nan caipsean
+	Update Page Numbers Only	Ùraich àireamhan dhuilleag a-mhàin
+	Vertical Ruler	Rùilear inghearach
+	Repeat Caption on Next Page	Ath-dhèan an caipsean air an ath dhuilleag
+	Thai vowel or tone mark typed over another replaces it	Cuiridh fuaimreag no comharra tòna Thàidh a thèid a sgrìobhadh air fear eile na àite
+	Flowchart	Clàr-srutha
+	Vertical Bullet List	Liosta peilearaichte inghearach
+	Basic Chevron Process	Pròiseas chevron bunaiteach
+	Organization Chart	Cairt na buidhne
+	Basic Timeline	Loidhne-ama bhunaiteach
+	Basic Target	Targaid bhunaiteach
+	Funnel	Lìonadair
+	Gear	Gìodhar
+	Vertical Process	Pròiseas inghearach
+	Inverted Pyramid	Pioramaid bun os cionn
+	Horizontal Hierarchy	Rangachd chòmhnard
+	Linear Venn	Venn loidhneach
+	Pin to Top	Prìnich aig a' bhàrr
+	Unpin	Dì-phrìnich
+	Pinned Fonts	Cruthan-clò prìnichte
+	Insert Alignment Tab	Cuir a-steach taba co-thaobhaidh
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Cuir ann anns gach cealla a thagh thu
+	Open each file in one window only	Fosgail gach faidhle ann an aon uinneag a-mhàin
+	Show comments as markers when the page and the comments don't fit side by side	Seall beachdan mar chomharran nuair nach eil rùm ann dhan duilleag agus na beachdan ri taobh a chèile

@@ -8,6 +8,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod chart_spec;
+mod continued;
 mod crypt;
 mod custom;
 mod fit;
@@ -18,6 +19,7 @@ mod package;
 mod radio;
 mod read;
 mod smart_art;
+mod turn;
 mod units;
 mod wordml2003;
 mod wordml2003_write;

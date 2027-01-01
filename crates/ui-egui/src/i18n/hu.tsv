@@ -4740,3 +4740,41 @@ spacing	Normal	Normál
 	Use the printer's own settings	A nyomtató saját beállításainak használata
 	whole cells can't be moved this way; use Cut or Copy, then Paste	Teljes cellák nem helyezhetők át így; használja a Kivágást vagy a Másolást, majd a Beillesztést
 	Item {n}	{n}. elem
+	Secrecy and Urgency	Titkosság és sürgősség
+	Words Containing Find What	A keresett szöveget tartalmazó szavak
+	QR Code	QR-kód
+	External letter	Külső levél
+	This text is too long for a QR code	Ez a szöveg túl hosszú egy QR-kódhoz
+	This QR code may be hard to scan	Ez a QR-kód nehezen beolvasható lehet
+	Align Selected Objects	Kijelölt objektumok igazítása
+	Book Pages	Könyvoldalak
+	Distribute Horizontally	Vízszintes elosztás
+	Distribute Vertically	Függőleges elosztás
+	Horizontal Ruler	Vízszintes vonalzó
+	Remove Caption	Felirat eltávolítása
+	Rotate This Page	Oldal elforgatása
+	Update Caption Numbers	Feliratok számozásának frissítése
+	Update Page Numbers Only	Csak az oldalszámok frissítése
+	Vertical Ruler	Függőleges vonalzó
+	Repeat Caption on Next Page	Felirat ismétlése a következő oldalon
+	Thai vowel or tone mark typed over another replaces it	A másikra gépelt thai magánhangzó vagy tónusjel felváltja azt
+	Flowchart	Folyamatábra
+	Vertical Bullet List	Függőleges felsorolás
+	Basic Chevron Process	Egyszerű nyílfolyamat
+	Organization Chart	Szervezeti diagram
+	Basic Timeline	Egyszerű idővonal
+	Basic Target	Egyszerű céltábla
+	Funnel	Tölcsér
+	Gear	Fogaskerék
+	Vertical Process	Függőleges folyamat
+	Inverted Pyramid	Fordított piramis
+	Horizontal Hierarchy	Vízszintes hierarchia
+	Linear Venn	Lineáris Venn
+	Pin to Top	Rögzítés felülre
+	Unpin	Rögzítés feloldása
+	Pinned Fonts	Rögzített betűtípusok
+	Insert Alignment Tab	Igazító tabulátor beszúrása
+	charts and diagrams can't be rotated	a diagramok és ábrák nem forgathatók
+	Paste into Every Selected Cell	Beillesztés minden kijelölt cellába
+	Open each file in one window only	Minden fájl megnyitása csak egy ablakban
+	Show comments as markers when the page and the comments don't fit side by side	A megjegyzések megjelenítése jelölőként, ha az oldal és a megjegyzések nem férnek el egymás mellett

@@ -1672,6 +1672,11 @@ pub struct TableProps {
     /// the right margin.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bidi_visual: bool,
+    /// Where the table goes on to another page or column, the label and number of the caption
+    /// above it stand over it again with this after them ("Table 1 (continued)"); empty picks the
+    /// words from the caption's script. `None`, the default, repeats nothing. Doc4Me's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub continued_caption: Option<String>,
     /// Space above and below a table in the text flow, points (an ODT table's `fo:margin-top` and
     /// `fo:margin-bottom`; Word has none). Added to the spacing of the paragraphs around it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1808,6 +1813,12 @@ pub struct CellProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<Box<CellPicture>>,
     pub borders: Option<Borders>,
+    /// The line from the cell's top left corner to its bottom right (`w:tl2br`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diag_down: Option<Border>,
+    /// The line from the cell's bottom left corner to its top right (`w:tr2bl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diag_up: Option<Border>,
     /// Vertical alignment of the content; `None` takes the table style's, else the top.
     pub valign: Option<VAlign>,
     /// Cell margins override (top, left, bottom, right), points.

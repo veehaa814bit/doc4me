@@ -197,7 +197,7 @@ const MCP_OPTIONS: &[Spec] =
 const ZOTERO_OPTIONS: &[Spec] = &[("--cmd", Takes::Values), ("--save", Takes::Value), ("--trace", Takes::Nothing), ("--port", Takes::Value)];
 
 /// The templates `run` starts from (`file.new`).
-const TEMPLATES: &[&str] = &["blank", "sample", "letter", "resume", "report", "memo"];
+const TEMPLATES: &[&str] = &["blank", "sample", "letter", "resume", "report", "memo", "external-letter"];
 
 /// Why a CLI run stopped early.
 #[derive(Debug, PartialEq)]

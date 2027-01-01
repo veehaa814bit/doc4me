@@ -4733,3 +4733,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Գաղտնիություն և հրատապություն
+	Words Containing Find What	Որոնվող տեքստը պարունակող բառեր
+	QR Code	QR Code
+	External letter	Արտաքին նամակ
+	This text is too long for a QR code	Այս տեքստը չափազանց երկար է QR կոդի համար
+	This QR code may be hard to scan	Այս QR կոդը կարող է դժվար սկանավորվել
+	Align Selected Objects	Հավասարեցնել ընտրված օբյեկտները
+	Book Pages	Գրքի էջեր
+	Distribute Horizontally	Բաշխել հորիզոնական
+	Distribute Vertically	Բաշխել ուղղահայաց
+	Horizontal Ruler	Հորիզոնական քանոն
+	Remove Caption	Հեռացնել վերնագիրը
+	Rotate This Page	Պտտել այս էջը
+	Update Caption Numbers	Թարմացնել վերնագրերի համարները
+	Update Page Numbers Only	Թարմացնել միայն էջերի համարները
+	Vertical Ruler	Ուղղահայաց քանոն
+	Repeat Caption on Next Page	Կրկնել մակագիրը հաջորդ էջում
+	Thai vowel or tone mark typed over another replaces it	Մյուսի վրա մուտքագրված թայերեն ձայնավորը կամ տոնի նշանը փոխարինում է այն
+	Flowchart	Բլոկ-սխեմա
+	Vertical Bullet List	Ուղղահայաց կետավոր ցուցակ
+	Basic Chevron Process	Պարզ շևրոն գործընթաց
+	Organization Chart	Կազմակերպական գծապատկեր
+	Basic Timeline	Պարզ ժամանակագիծ
+	Basic Target	Պարզ թիրախ
+	Funnel	Ձագար
+	Gear	Ատամնանիվ
+	Vertical Process	Ուղղահայաց գործընթաց
+	Inverted Pyramid	Շրջված բուրգ
+	Horizontal Hierarchy	Հորիզոնական հիերարխիա
+	Linear Venn	Գծային Վեն
+	Pin to Top	Ամրացնել վերևում
+	Unpin	Ապամրացնել
+	Pinned Fonts	Ամրացված տառատեսակներ
+	Insert Alignment Tab	Տեղադրել հավասարեցման ներդիր
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Տեղադրել յուրաքանչյուր ընտրված վանդակում
+	Open each file in one window only	Բացել յուրաքանչյուր ֆայլ միայն մեկ պատուհանում
+	Show comments as markers when the page and the comments don't fit side by side	Ցուցադրել մեկնաբանությունները որպես նշիչներ, երբ էջն ու մեկնաբանությունները կողք կողքի չեն տեղավորվում

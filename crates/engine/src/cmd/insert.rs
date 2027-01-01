@@ -44,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.icon", "Icons", "Insert › Illustrations", icon)
             .params(r#"{"id"?: string (omit to list the library), "color"?: "RRGGBB", "size"?: pt, "query"?: string, "category"?: string}"#),
         CommandSpec::new("insert.shape", "Shapes", "Insert › Illustrations", shape)
-            .params(r#"{"kind": "rectangle|roundedRectangle|ellipse|triangle|diamond|line|arrow|star|heart|straightConnector|elbowConnector|curvedConnector", "width"?: pt, "height"?: pt, "fill"?: "RRGGBB", "stroke"?: "RRGGBB", "arrow"?: "none"|"start"|"end"|"both" (lines and connectors; glue a connector's ends with shape.connect)}"#),
+            .params(r#"{"kind": "rectangle|roundedRectangle|ellipse|triangle|diamond|line|arrow|star|heart|straightConnector|elbowConnector|curvedConnector" or the DrawingML name of any standard shape ("star24", "flowChartDecision", "cloudCallout"…), "width"?: pt, "height"?: pt, "fill"?: "RRGGBB", "stroke"?: "RRGGBB", "arrow"?: "none"|"start"|"end"|"both" (lines and connectors; glue a connector's ends with shape.connect)}"#),
         CommandSpec::new("insert.textBox", "Text Box", "Insert › Text", text_box)
             .params(r#"{"text"?: string, "width"?: pt, "height"?: pt}"#)
             .when(|s| {
@@ -55,6 +55,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.link", "Link", "Insert › Links", link)
             .key("Mod+K")
             .params(r#"{"url"?: string} | {"bookmark": name} | {"heading": body block} | {"top": true}, "text"?: string, "tooltip"?: string (its ScreenTip; a web link or a place in this document)"#),
+        CommandSpec::new("insert.qrCode", "QR Code", "Insert › Links", qr_code).params(
+            r#"{"text": string (a link or any text), "size"?: pt (default 4 cm), "color"?: "RRGGBB" (default black), "caption"?: bool (default true: the text in a centred line under the code), "logo"?: base64 PNG/JPG (a logo in the middle; the code is then made at level H), "logoSize"?: 0|1|2 (small, medium (default), large)}"#,
+        ),
         CommandSpec::new("link.targets", "Link", "Insert › Links", link_targets).pure(),
         CommandSpec::new("insert.removeLink", "Remove Hyperlink", "Insert › Links", remove_link),
         CommandSpec::new("insert.bookmark", "Bookmark", "Insert › Links", bookmark).params(r#"{"name": string}"#).key("Mod+Shift+F5"),
@@ -125,6 +128,9 @@ pub fn specs() -> Vec<CommandSpec> {
             sel_result(s)
         }),
         CommandSpec::new("insert.dateTime", "Date & Time", "Insert › Text", date_time).params(r#"{"format"?: "M/d/yyyy", "update"?: bool, "language"?: BCP 47 tag of the month and day names (th, en, pt, es, fr, de; default the text's own language, else English)}"#),
+        CommandSpec::new("insert.alignmentTab", "Insert Alignment Tab", "Header & Footer › Position", alignment_tab).params(
+            r#"{"align"?: "left|center|right" (default right), "relativeTo"?: "margin|indent", "leader"?: "none|dot|hyphen|underscore|middleDot"} (a tab to the edge or middle of the margins, wherever they move)"#,
+        ),
         CommandSpec::new("insert.symbol", "Symbol", "Insert › Symbols", symbol).params(r#"{"char": string, "font"?: family (the symbol's own font)}"#),
         CommandSpec::new("insert.field", "Field", "Insert › Text › Quick Parts", field).key("Mod+F9").params(r#"{"instr": string, "result"?: string}"#),
         // Word's Ctrl+Alt+L: a LISTNUM field (numbering within a paragraph).
@@ -153,8 +159,12 @@ pub fn specs() -> Vec<CommandSpec> {
             })
         }),
         CommandSpec::new("insert.textFromFile", "Text from File", "Insert › Text › Object", |s, v| {
-            let path = p::req_str(v, "path")?;
-            let doc = crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?;
+            let doc = if let Some(data) = p::str(v, "data") {
+                let bytes = base64_decode(data).ok_or_else(|| CmdError::Params("bad base64 data".into()))?;
+                crate::io::open_bytes(p::str(v, "path").unwrap_or("file.txt"), &bytes).map_err(CmdError::Failed)?
+            } else {
+                crate::io::open_path(std::path::Path::new(p::req_str(v, "path")?)).map_err(CmdError::Failed)?
+            };
             let mut frag = doc.body_fragment();
             frag.radio_source = Some(0);
             // The file's header and footer ids mean nothing here: its sections link to ours.
@@ -166,7 +176,7 @@ pub fn specs() -> Vec<CommandSpec> {
             s.sel = Selection::caret(end);
             sel_result(s)
         })
-        .params(r#"{"path": string}"#),
+        .params(r#"{"path": string} | {"data": base64 (the file itself), "path"?: string (its name, for the format; default file.txt)}"#),
     ]
 }
 
@@ -551,6 +561,93 @@ fn video(s: &mut Session, v: &Value) -> CmdResult {
     Ok(r)
 }
 
+/// Insert › QR Code: `text` as a QR code picture (`crate::qr`, made here,
+/// nothing sent anywhere) `size` points square, in a centred paragraph of its own, with the text
+/// in a centred line under it (a link when it is a web or mail address). Text after the caret
+/// moves to the paragraph after, with the paragraph's own alignment. One undo step.
+fn qr_code(s: &mut Session, v: &Value) -> CmdResult {
+    let text = crate::qr::clean(p::str(v, "text").unwrap_or("")).to_string();
+    let ink = match p::str(v, "color") {
+        Some(c) => Rgb::parse(c).ok_or_else(|| CmdError::Params(format!("bad color {c:?}: use RRGGBB")))?,
+        None => Rgb::BLACK,
+    };
+    let size = p::f32(v, "size").unwrap_or(crate::qr::cm_to_pt(4.0)).clamp(18.0, 600.0);
+    let caption = p::bool(v, "caption").unwrap_or(true);
+    let logo = match p::str(v, "logo") {
+        Some(data) => Some(crate::qr::Logo::from_base64(data).map_err(|e| CmdError::Params(e.to_string()))?),
+        None => None,
+    };
+    let logo_size = p::f32(v, "logoSize").map_or(crate::qr::DEFAULT_LOGO_SIZE, |n| n.clamp(0.0, (crate::qr::LOGO_SIZES.len() - 1) as f32) as usize);
+    let png = crate::qr::png_with(&text, [ink.0, ink.1, ink.2], crate::qr::PNG_TARGET, logo.as_ref().map(|l| (l, logo_size)))
+        .map_err(|e| CmdError::Params(e.to_string()))?;
+    // A caret inside a hyperlink (the right-click menu's case) puts the code after the link, not
+    // in the middle of it.
+    if s.sel.is_collapsed() {
+        let at = s.sel.focus.clone();
+        if let Some(end) = s.doc.para_at(&at).and_then(|p| {
+            p.run_ranges().find(|(r, c)| r.start < at.off && at.off < r.end && c.link.as_deref().is_some_and(|l| !l.is_empty())).map(|(r, _)| r.end)
+        }) {
+            s.sel = Selection::caret(Pos { off: end, ..at });
+        }
+    }
+    let at = delete_selection(s)?;
+    let align = s.doc.para_at(&at).map(|p| p.props.align).ok_or_else(|| CmdError::Failed("no paragraph at caret".into()))?;
+    // The code starts a paragraph of its own.
+    let at = if at.off > 0 { super::split_para(s, &at)? } else { at };
+    s.sel = Selection::caret(at.clone());
+    let mut r = place_picture(s, png, Some(size), &text)?;
+    set_align(s, &at, Some(Align::Center))?;
+    if caption {
+        let at = s.sel.focus.clone();
+        let line = super::split_para(s, &at)?;
+        set_align(s, &line, Some(Align::Center))?;
+        let mut props = s.typing_props();
+        props.ins = None;
+        props.del = None;
+        props.fmt_change = None;
+        if doc4me_doc::link::is_web_or_mail_link(&text) {
+            props.link = Some(text.clone());
+            props.style = Some("Hyperlink".to_string());
+        }
+        let end = s.doc.insert_text(&line, &text, &props)?;
+        s.sel = Selection::caret(end);
+    }
+    // What follows goes on in a paragraph aligned as before.
+    let at = s.sel.focus.clone();
+    let next = super::split_para(s, &at)?;
+    set_align(s, &next, align)?;
+    s.sel = Selection::caret(next);
+    s.pending = Some(CharProps::default());
+    r["qr"] = json!(text);
+    Ok(r)
+}
+
+fn set_align(s: &mut Session, at: &Pos, align: Option<Align>) -> Result<(), CmdError> {
+    let para = s.doc.para_mut(at.story, &at.path)?;
+    para.props.align = align;
+    para.touch();
+    Ok(())
+}
+
+/// A picture file as the document keeps it: its bytes, its extension and its natural size in
+/// points (pixels at 96 ppi, or a metafile's own frame). Refuses what can't be read.
+pub(crate) fn picture_file(bytes: Vec<u8>) -> Result<(Vec<u8>, &'static str, (f32, f32)), CmdError> {
+    if bytes.len() > 200 << 20 {
+        return Err(CmdError::Failed("image is larger than 200 MB".into()));
+    }
+    let metafile = doc4me_render::metafile_size(&bytes);
+    let size = match (&metafile, doc4me_render::image_size(&bytes)) {
+        (Some((w, h, _)), _) => (*w, *h),
+        (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
+        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)".into())),
+    };
+    if metafile.is_none() {
+        readable(&bytes)?;
+    }
+    let ext = metafile.map_or_else(|| image_ext(&bytes), |(_, _, ext)| ext);
+    Ok((bytes, ext, size))
+}
+
 /// Insert an encoded image at the selection as an inline picture, `width` points wide (default:
 /// its natural size at 96 ppi), never wider than the text column.
 /// The caret ends after it, so what a script types or inserts next doesn't replace it; the app
@@ -560,20 +657,7 @@ fn place_picture(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str)
 }
 
 fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: Option<std::sync::Arc<doc4me_doc::video::WebVideo>>) -> CmdResult {
-    if bytes.len() > 200 << 20 {
-        return Err(CmdError::Failed("image is larger than 200 MB".into()));
-    }
-    // Natural size: pixels at 96 ppi, or a metafile's own frame.
-    let metafile = doc4me_render::metafile_size(&bytes);
-    let (mut w, mut h) = match (&metafile, doc4me_render::image_size(&bytes)) {
-        (Some((w, h, _)), _) => (*w, *h),
-        (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
-        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)".into())),
-    };
-    if metafile.is_none() {
-        readable(&bytes)?;
-    }
-    let ext = metafile.map_or_else(|| image_ext(&bytes), |(_, _, ext)| ext);
+    let (bytes, ext, (mut w, mut h)) = picture_file(bytes)?;
     // Fitted to the room where it goes: the table cell, the text box, the column.
     let max_w = room_at_caret(s);
     let key = s.doc.add_media(bytes, ext);
@@ -631,15 +715,23 @@ fn icon(s: &mut Session, v: &Value) -> CmdResult {
     Ok(r)
 }
 
+/// The `kind` parameter: one of Doc4Me's own kinds, or a standard DrawingML shape by its name
+/// (`star24`, `flowChartDecision`).
+pub(super) fn shape_kind(v: &Value) -> Result<ShapeKind, CmdError> {
+    let raw = v.get("kind").cloned().unwrap_or(json!("rectangle"));
+    let named = raw.as_str().and_then(ShapeKind::from_preset);
+    serde_json::from_value(raw).or_else(|e| named.ok_or_else(|| CmdError::Params(e.to_string())))
+}
+
 fn shape(s: &mut Session, v: &Value) -> CmdResult {
-    let kind: ShapeKind =
-        serde_json::from_value(v.get("kind").cloned().unwrap_or(json!("rectangle"))).map_err(|e| CmdError::Params(e.to_string()))?;
-    let w = p::f32(v, "width").unwrap_or(108.0).clamp(4.0, 2000.0);
+    let kind = shape_kind(v)?;
+    // The standard shapes are drawn for a square box.
+    let w = p::f32(v, "width").unwrap_or(if matches!(kind, ShapeKind::Preset(_)) { 72.0 } else { 108.0 }).clamp(4.0, 2000.0);
     let h =
         p::f32(v, "height").unwrap_or(if kind == ShapeKind::Line { 1.0 } else { 72.0 }).clamp(if kind.is_connector() { 0.0 } else { 1.0 }, 2000.0);
     let fill = match p::str(v, "fill") {
         Some(c) => Rgb::parse(c),
-        None if kind.is_open() => None,
+        None if kind.is_open() || matches!(kind, ShapeKind::Preset(id) if id.is_lines()) => None,
         None => Some(Rgb(0x15, 0x60, 0x82)),
     };
     // Arrowheads on lines and connectors.
@@ -1860,6 +1952,24 @@ fn date_names(lang: Option<&str>) -> DateNames {
 }
 
 /// Insert one field at the caret, tracking it as an insertion of its own.
+/// A tab that goes to the margins' (or indents') edge or middle whatever the paragraph's tab stops,
+/// so the text after it stays there when the paper or the margins change.
+fn alignment_tab(s: &mut Session, v: &Value) -> CmdResult {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    let align = match p::str(v, "align") {
+        None => PTabAlign::Right,
+        Some(a) => PTabAlign::from_ooxml(a).ok_or_else(|| CmdError::Params("`align` is left, center or right".into()))?,
+    };
+    let relative_to = match p::str(v, "relativeTo") {
+        None | Some("margin") => PTabBase::Margin,
+        Some("indent") => PTabBase::Indent,
+        Some(_) => return Err(CmdError::Params("`relativeTo` is margin or indent".into())),
+    };
+    let leader = super::references::leader(p::str(v, "leader").unwrap_or("none"));
+    insert_inline_field(s, InlineObject::PositionalTab { align, relative_to, leader }, s.typing_props())?;
+    sel_result(s)
+}
+
 fn insert_inline_field(s: &mut Session, field: InlineObject, mut props: CharProps) -> Result<(), CmdError> {
     let at = delete_selection(s)?;
     crate::cmd::mark_inline_insertion(s, &mut props);

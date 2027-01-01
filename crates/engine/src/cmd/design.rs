@@ -1,7 +1,7 @@
 //! Design tab: themes, style sets, colours, fonts, paragraph spacing, watermark, page colour, borders.
 
 use doc4me_doc::props::{Border, BorderStyle, Borders, CharProps, LineSpacing, Rgb, TextColor};
-use doc4me_doc::{StoryRef, Watermark, styles};
+use doc4me_doc::{StoryRef, WatermarkPicture, styles};
 use serde_json::{Value, json};
 
 use super::sel_result;
@@ -71,7 +71,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("design.scaleFontSizes", "Scale Font Sizes", "Design › Document Formatting", scale_font_sizes)
             .params(r#"{"delta": pt (-1638..1638, not 0) | "percent": number (-99..1000, not 0)} (exactly one; scales explicit style sizes and the document default; direct run formatting stays as is)"#),
         CommandSpec::new("design.watermark", "Watermark", "Design › Page Background", watermark)
-            .params(r#"{"text"?: string, "remove"?: bool, "diagonal"?: bool, "color"?: "RRGGBB"}"#),
+            .params(r#"{"text"?: string, "remove"?: bool, "diagonal"?: bool, "color"?: "RRGGBB", "font"?: string, "size"?: pt | "auto", "semitransparent"?: bool, "picture"?: {"path": string} | {"data": base64} (drawn instead of text), "scale"?: number (1 = 100%) | "auto", "washout"?: bool}"#),
+        CommandSpec::new("design.officialMarks", "Secrecy and Urgency", "Design › Page Background", official_marks).params(
+            r#"{"secrecy"?: "ลับ"|"ลับมาก"|"ลับที่สุด"|""|null, "urgency"?: "ด่วน"|"ด่วนมาก"|"ด่วนที่สุด"|""|null} (stamped in red on every page: the secrecy class centred at the top and bottom, the urgency class at the top left; "" or null clears one)"#,
+        ),
         CommandSpec::new("design.pageColor", "Page Color", "Design › Page Background", |s, v| {
             s.doc.settings.page_color = p::str(v, "color").and_then(Rgb::parse);
             s.doc.settings.page_picture = None;
@@ -407,6 +410,31 @@ fn page_picture(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
+/// The Thai watermark texts offered in Design › Watermark: the urgency classes and secrecy
+/// classes of Thai official correspondence, and the usual copy and draft marks.
+pub const THAI_WATERMARKS: [&str; 9] = ["ลับ", "ลับมาก", "ลับที่สุด", "ด่วน", "ด่วนมาก", "ด่วนที่สุด", "สำเนา", "ห้ามคัดลอก", "ร่าง"];
+
+/// The English watermark texts offered in Design › Watermark.
+pub const ENGLISH_WATERMARKS: [&str; 6] = ["DRAFT", "CONFIDENTIAL", "DO NOT COPY", "SAMPLE", "ASAP", "URGENT"];
+
+/// Design › ชั้นความลับ/ความเร็ว: set or clear the secrecy and urgency classes; returns them.
+fn official_marks(s: &mut Session, v: &Value) -> CmdResult {
+    use doc4me_doc::OfficialMarks;
+    let mut m = s.doc.settings.official_marks.clone().unwrap_or_default();
+    for (key, allowed, slot) in [("secrecy", &OfficialMarks::SECRECY, &mut m.secrecy), ("urgency", &OfficialMarks::URGENCY, &mut m.urgency)] {
+        match v.get(key) {
+            None => {}
+            Some(Value::Null) => slot.clear(),
+            Some(Value::String(t)) if t.trim().is_empty() => slot.clear(),
+            Some(Value::String(t)) if allowed.contains(&t.trim()) => *slot = t.trim().to_string(),
+            Some(_) => return Err(CmdError::Params(format!("`{key}` is one of {}, \"\" or null", allowed.join(", ")))),
+        }
+    }
+    s.doc.settings.official_marks = (!m.is_empty()).then_some(m.clone());
+    Ok(json!({"secrecy": m.secrecy, "urgency": m.urgency}))
+}
+
+/// Design › Watermark: text or a picture behind every page.
 fn watermark(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "remove").unwrap_or(false) {
         s.doc.settings.watermark = None;
@@ -420,6 +448,28 @@ fn watermark(s: &mut Session, v: &Value) -> CmdResult {
             wm.size = None;
         }
         wm.text = t;
+        wm.picture = None;
+    }
+    if let Some(pic) = v.get("picture").filter(|p| !p.is_null()) {
+        let bytes = match (p::str(pic, "data"), p::str(pic, "path")) {
+            (Some(d), _) => super::insert::base64_decode(d).ok_or_else(|| CmdError::Params("bad base64 data".into()))?,
+            (None, Some(path)) => crate::io::read_file(path).map_err(CmdError::Failed)?,
+            (None, None) => return Err(CmdError::Params("`picture` needs `path` or `data`".into())),
+        };
+        let (bytes, ext, (w, h)) = super::insert::picture_file(bytes)?;
+        let old = wm.picture.take();
+        let media = s.doc.add_media(bytes, ext);
+        wm.picture = Some(WatermarkPicture { media, w, h, scale: old.as_ref().and_then(|o| o.scale), washout: old.is_none_or(|o| o.washout) });
+    }
+    if let Some(pic) = wm.picture.as_mut() {
+        if p::str(v, "scale").is_some_and(|a| a.eq_ignore_ascii_case("auto")) {
+            pic.scale = None;
+        } else if let Some(n) = p::f32(v, "scale").filter(|n| *n > 0.0) {
+            pic.scale = Some(n.clamp(0.01, WatermarkPicture::MAX_SCALE));
+        }
+        if let Some(b) = p::bool(v, "washout") {
+            pic.washout = b;
+        }
     }
     if let Some(d) = p::bool(v, "diagonal") {
         wm.diagonal = d;
@@ -427,7 +477,24 @@ fn watermark(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(c) = p::str(v, "color").and_then(Rgb::parse) {
         wm.color = c;
     }
-    s.doc.settings.watermark = Some(Watermark { ..wm });
+    if let Some(t) = p::bool(v, "semitransparent") {
+        wm.semitransparent = t;
+    }
+    if let Some(f) = p::str(v, "font").map(str::trim).filter(|f| !f.is_empty()) {
+        wm.font = f.chars().take(100).collect();
+    }
+    if p::str(v, "size").is_some_and(|a| a.eq_ignore_ascii_case("auto")) {
+        wm.size = None;
+    } else if let Some(n) = p::f32(v, "size").filter(|n| *n > 0.0) {
+        // The box the text fills: as high as its size, as wide as it runs at that size.
+        let size = n.clamp(1.0, 500.0);
+        let face = doc4me_fonts::word::resolve_for_text(&wm.font, &wm.text).face;
+        let run: f64 = doc4me_fonts::shape(&face, &wm.text, &[], |c| c).iter().map(|g| f64::from(g.x_advance)).sum();
+        let ems = (run / face.upem.max(1.0)) as f32;
+        let ems = if ems.is_finite() && ems > 0.0 { ems } else { doc4me_doc::text_ems(&wm.text) };
+        wm.size = Some([(size * ems).clamp(1.0, 4000.0), size]);
+    }
+    s.doc.settings.watermark = Some(wm);
     sel_result(s)
 }
 

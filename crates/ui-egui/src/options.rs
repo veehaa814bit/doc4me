@@ -158,7 +158,7 @@ pub const UNITS: [(Unit, &str); 5] = [
 ];
 
 /// The pane names, in [`PANES`] order.
-fn pane_label(id: &str) -> &'static str {
+pub(crate) fn pane_label(id: &str) -> &'static str {
     match id {
         "display" => "Display",
         "proofing" => "Proofing",
@@ -176,9 +176,15 @@ fn pane_label(id: &str) -> &'static str {
 /// The Options page.
 pub fn page(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    ui.label(RichText::new(tl!("Options")).font(semibold(26.0)));
-    ui.add_space(16.0);
     let current = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
+    let query = ui
+        .horizontal(|ui| {
+            ui.label(RichText::new(tl!("Options")).font(semibold(26.0)));
+            ui.add_space(24.0);
+            crate::options_search::field(ui, &current)
+        })
+        .inner;
+    ui.add_space(16.0);
     crate::rtl::horizontal_top(ui, |ui| {
         crate::rtl::vertical(ui, |ui| {
             ui.set_width(170.0);
@@ -201,6 +207,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
                     t.text,
                 );
                 if resp.clicked() {
+                    crate::options_search::clear(ui.ctx());
                     app.ui.options_pane = id.to_string();
                 }
             }
@@ -211,6 +218,10 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
         ui.add_space(20.0);
         crate::rtl::vertical(ui, |ui| {
             ui.set_max_width(640.0);
+            if !query.trim().is_empty() {
+                crate::options_search::results(app, ui, &query);
+                return;
+            }
             match current.as_str() {
                 "display" => display(app, ui),
                 "proofing" => proofing(app, ui),
@@ -229,7 +240,8 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
 
 fn section(ui: &mut Ui, title: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(tl!(title)).font(semibold(15.0)));
+    let shown = ui.label(RichText::new(tl!(title)).font(semibold(15.0)));
+    crate::options_search::drawn(ui, title, &shown);
     ui.add_space(2.0);
 }
 
@@ -283,6 +295,13 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     let mut start = app.ui.start_screen;
     if ui.checkbox(&mut start, tl!("Show File › Home when Doc4Me starts")).changed() {
         let _ = app.run("ui.startScreen", json!({"value": start}));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut one = app.ui.one_window_per_file;
+        if ui.checkbox(&mut one, tl!("Open each file in one window only")).changed() {
+            let _ = app.run("ui.oneWindowPerFile", json!({"value": one}));
+        }
     }
     if crate::updates::available(app) {
         ui.add_space(8.0);
@@ -467,6 +486,20 @@ fn display(app: &mut WordApp, ui: &mut Ui) {
     let mut ruler = app.session.view.ruler;
     if ui.checkbox(&mut ruler, tl!("Show rulers")).changed() {
         let _ = app.run("view.ruler", json!({"value": ruler}));
+    }
+    ui.indent("which_rulers", |ui| {
+        let v = &app.session.view;
+        let (h, vert) = (v.ruler && v.ruler_horizontal, v.ruler && v.ruler_vertical);
+        for (label, on, id) in [("Horizontal Ruler", h, "view.rulerHorizontal"), ("Vertical Ruler", vert, "view.rulerVertical")] {
+            let mut on = on;
+            if ui.checkbox(&mut on, tl!(label)).changed() {
+                let _ = app.run(id, json!({"value": on}));
+            }
+        }
+    });
+    let mut markers = app.ui.comment_markers;
+    if ui.checkbox(&mut markers, tl!("Show comments as markers when the page and the comments don't fit side by side")).changed() {
+        let _ = app.run("ui.commentMarkers", json!({"value": markers}));
     }
     numeral_picker(app, ui);
     default_zoom_picker(app, ui);

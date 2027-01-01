@@ -68,6 +68,18 @@ impl Reader<'_> {
             // The document's watermark (the first one found): drawn on every page, not as a shape.
             // Ours says whether its header was added only to hold it.
             if in_hf {
+                if let Some(only) = crate::write::watermark::read_mark(e, &mut self.doc.settings.official_marks) {
+                    self.watermark_header |= only;
+                    continue;
+                }
+                if let Some((mut pic, rid, only)) = crate::write::watermark::read_picture(e)
+                    && let Some(media) = self.media_for(rels, &rid)
+                {
+                    pic.media = media;
+                    self.watermark_header |= only;
+                    self.doc.settings.watermark.get_or_insert_with(|| Watermark { picture: Some(pic), ..Default::default() });
+                    continue;
+                }
                 let own = crate::write::watermark::read(e);
                 if let Some((wm, only)) = own.or_else(|| Some((vml_watermark(e)?, false))) {
                     self.watermark_header |= only;
@@ -688,7 +700,7 @@ fn vml_watermark(shape: &El) -> Option<Watermark> {
         .unwrap_or(default.font);
     let color = shape.attr("fillcolor").and_then(vml_color).unwrap_or(default.color);
     let opacity = shape.child("v:fill").and_then(|f| f.attr("opacity")).and_then(vml_opacity).unwrap_or(1.0);
-    Some(Watermark { text, font, color, diagonal: vml_spin(style).deg != 0.0, semitransparent: opacity < 1.0, size: vml_box(style) })
+    Some(Watermark { text, font, color, diagonal: vml_spin(style).deg != 0.0, semitransparent: opacity < 1.0, size: vml_box(style), picture: None })
 }
 
 /// The width and height a shape's `style` gives, in points: the box a watermark's text is

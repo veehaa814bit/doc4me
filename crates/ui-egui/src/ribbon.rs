@@ -30,6 +30,17 @@ pub fn has_shape_selected(s: &doc4me_engine::Session) -> bool {
 }
 
 /// Reading controls replace editing tabs entirely. All settings are transient view controls.
+/// The SmartArt layouts with a tile of their own on the ribbon; the others are in a menu after them.
+const SMART_ART_TILES: usize = 8;
+
+/// The multilevel lists of Thai documents, by the numbers they show.
+pub(crate) const THAI_MULTILEVEL: [(&str, &str); 4] = [
+    ("1. 1.1 1.1.1 (ก) (1)", "hierarchical"),
+    ("๑. ๑.๑ ๑.๑.๑ (ก) (๑)", "thaiHierarchical"),
+    ("๑. ๑.๑. ๑.๑.๑.", "thaiLegal"),
+    ("๑. ก. (๑) (ก)", "thaiOutline"),
+];
+
 /// Shapes named after another with a mark of their own, so each language needs no new words.
 pub(crate) fn more_shapes() -> [(String, &'static str); 5] {
     let named = |base: String, mark: &str| format!("{base} {mark}");
@@ -556,6 +567,36 @@ pub(crate) fn mi(ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: 
     mi_text(ui, app, tl!(label), id, params);
 }
 
+/// Design › Watermark's menu (the ribbon and the Design pane): ready-made texts, the Thai ones
+/// (never translated: they are the watermark's own text), Custom Watermark… and Remove Watermark.
+pub(crate) fn watermark_menu(ui: &mut Ui, app: &mut WordApp) {
+    for w in doc4me_engine::cmd::design::ENGLISH_WATERMARKS {
+        mi(ui, app, w, "design.watermark", json!({"text": w}));
+    }
+    ui.separator();
+    for w in doc4me_engine::cmd::design::THAI_WATERMARKS {
+        mi_text(ui, app, w, "design.watermark", json!({"text": w}));
+    }
+    ui.separator();
+    mi(ui, app, "Custom Watermark…", "ui.dialog", json!({"name": "watermark"}));
+    mi(ui, app, "Remove Watermark", "design.watermark", json!({"remove": true}));
+}
+
+/// Design › Secrecy and Urgency's menu: each class None or one of three, stamped on every page.
+pub(crate) fn official_marks_menu(ui: &mut Ui, app: &mut WordApp) {
+    use doc4me_doc::OfficialMarks;
+    let now = app.session.doc.settings.official_marks.clone().unwrap_or_default();
+    for (key, classes, current) in [("secrecy", OfficialMarks::SECRECY, &now.secrecy), ("urgency", OfficialMarks::URGENCY, &now.urgency)] {
+        if key == "urgency" {
+            ui.separator();
+        }
+        mi_check(ui, app, "None", current.is_empty(), "design.officialMarks", json!({key: ""}));
+        for c in classes {
+            mi_check(ui, app, c, current == c, "design.officialMarks", json!({key: c}));
+        }
+    }
+}
+
 /// The Drop Cap menu: its positions (the paragraph's own marked) and the Drop Cap dialog.
 fn drop_cap_items(ui: &mut Ui, app: &mut WordApp) {
     let state = doc4me_engine::cmd::insert::drop_cap_state(&app.session);
@@ -794,6 +835,8 @@ pub(crate) fn orientation_items(ui: &mut Ui, app: &mut WordApp) {
     let landscape = doc4me_engine::cmd::page::sect(&app.session).landscape;
     mi_check(ui, app, "Portrait", !landscape, "layout.orientation", json!({"value": "portrait"}));
     mi_check(ui, app, "Landscape", landscape, "layout.orientation", json!({"value": "landscape"}));
+    ui.separator();
+    mi(ui, app, "Rotate This Page", "layout.rotatePage", json!({}));
 }
 
 pub(crate) fn size_items(ui: &mut Ui, app: &mut WordApp) {
@@ -1168,6 +1211,9 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         ("๑. ๒. ๓.", "thaiNumbers"),
                         ("ก. ข. ค.", "thaiLetters"),
                         ("หนึ่ง. สอง. สาม.", "thaiCounting"),
+                        ("(1) (2) (3)", "parenDecimal"),
+                        ("(๑) (๒) (๓)", "parenThaiNumbers"),
+                        ("(ก) (ข) (ค)", "parenThaiLetters"),
                     ] {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
@@ -1181,6 +1227,9 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
+                    for (l, k) in THAI_MULTILEVEL {
+                        mi(ui, app, l, "para.multilevel", json!({"kind": k}));
+                    }
                     ui.separator();
                     mi(ui, app, "Heading numbers: 1 / 1.1 / 1.1.1", "list.multilevelPreset", json!({"preset": "headings"}));
                     mi(ui, app, "Heading numbers: 1 / 1.01 / 1.01.01", "list.multilevelPreset", json!({"preset": "paddedHeadings"}));
@@ -1192,6 +1241,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "Define New Multilevel List…", "list.define", json!({}));
                     ui.separator();
                     crate::list_levels::submenu(app, ui);
+                    crate::list_levels::number_style_submenu(app, ui);
                     saved_list_items(ui, app);
                 });
                 ui.add_space(4.0);
@@ -1356,6 +1406,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             small(ui, app, "bookmark", Some("Bookmark"), "Bookmark", "ui.dialog", json!({"name": "bookmark"}), false);
             small(ui, app, "crossRef", Some("Cross-reference"), "Cross-reference", "insert.crossReference", json!({}), false);
         });
+        big(ui, app, "qrCode", "QR Code", "insert.qrCode", json!({}), false);
     });
     group(ui, "Comments", None, app, |ui, app| {
         big(ui, app, "newComment", "Comment", "review.newComment", json!({}), false);
@@ -1748,14 +1799,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Page Background", None, app, |ui, app| {
-        menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", |ui, app| {
-            for w in ["DRAFT", "CONFIDENTIAL", "DO NOT COPY", "SAMPLE", "ASAP", "URGENT"] {
-                mi(ui, app, w, "design.watermark", json!({"text": w}));
-            }
-            ui.separator();
-            mi(ui, app, "Custom Watermark…", "ui.dialog", json!({"name": "watermark"}));
-            mi(ui, app, "Remove Watermark", "design.watermark", json!({"remove": true}));
-        });
+        menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", watermark_menu);
         menu_button(ui, app, "pageColor", Some("Page\nColor"), "Page Color", true, "design.pageColor", |ui, app| {
             mi(ui, app, "No Color", "design.pageColor", json!({"color": null}));
             let theme = app.session.doc.settings.theme_colors.clone();
@@ -1763,6 +1807,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
             page_picture_menu(ui, app);
         });
         big(ui, app, "pageBorders", "Page\nBorders", "design.pageBorders", json!({}), false);
+        menu_button(ui, app, "protect", Some("Secrecy and Urgency"), "Secrecy and Urgency", true, "design.officialMarks", official_marks_menu);
     });
 }
 
@@ -1911,7 +1956,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             small(ui, app, "bringForward", Some("Bring Forward"), "Bring Forward", "arrange.bringForward", json!({}), false);
             small(ui, app, "sendBackward", Some("Send Backward"), "Send Backward", "arrange.sendBackward", json!({}), false);
-            small(ui, app, "selectionPane", Some("Selection Pane"), "Selection Pane", "arrange.selectionPane", json!({}), false);
+            small(ui, app, "selectionPane", Some("Selection Pane"), "Selection Pane", "ui.selectionPane", json!({}), app.selection_pane);
         });
         menu_button(ui, app, "arrangeAll", Some("Order"), "Object order", false, "", |ui, app| {
             mi(ui, app, "Bring to Front", "arrange.bringToFront", json!({}));
@@ -1981,6 +2026,27 @@ pub(crate) fn align_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
             if ui.radio(page == on, tl!(l)).clicked() {
                 app.canvas.align_to_page = on;
             }
+        }
+        // With several objects selected: lined up with each other, and spaced evenly.
+        if crate::widgets::enabled(app, "arrange.alignObjects") {
+            ui.separator();
+            crate::ribbon_keys::sub_menu(ui, tl!("Align Selected Objects"), |ui| {
+                for (l, v) in [
+                    ("Align Left", "left"),
+                    ("Align Center", "center"),
+                    ("Align Right", "right"),
+                    ("Align Top", "top"),
+                    ("Align Middle", "middle"),
+                    ("Align Bottom", "bottom"),
+                ] {
+                    mi(ui, app, l, "arrange.alignObjects", json!({"value": v}));
+                }
+            });
+            // Two objects go to the edges of the margins or the page; more, between the outer two.
+            let several = doc4me_engine::cmd::objects::picked_objects(&app.session).len() > 2;
+            let to = if several { "selected" } else { to };
+            mi(ui, app, "Distribute Horizontally", "arrange.distribute", json!({"direction": "horizontal", "to": to}));
+            mi(ui, app, "Distribute Vertically", "arrange.distribute", json!({"direction": "vertical", "to": to}));
         }
     });
 }
@@ -2426,9 +2492,15 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Show", None, app, |ui, app| {
         stack(ui, |ui| {
             let mut r = v.ruler;
-            if ui.checkbox(&mut r, tl!("Ruler")).changed() {
+            let ruler = ui.checkbox(&mut r, tl!("Ruler"));
+            if ruler.changed() {
                 let _ = app.run("view.ruler", json!({"value": r}));
             }
+            // Right-click: either ruler on its own.
+            ruler.context_menu(|ui| {
+                mi_check(ui, app, "Horizontal Ruler", v.ruler && v.ruler_horizontal, "view.rulerHorizontal", json!({}));
+                mi_check(ui, app, "Vertical Ruler", v.ruler && v.ruler_vertical, "view.rulerVertical", json!({}));
+            });
             let mut g = v.gridlines;
             if ui.checkbox(&mut g, tl!("Gridlines")).changed() {
                 let _ = app.run("view.gridlines", json!({"value": g}));
@@ -2470,10 +2542,11 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             small(ui, app, "zoomIn", Some("Zoom In"), "Zoom In", "view.zoomIn", json!({}), false);
             small(ui, app, "zoomOut", Some("Zoom Out"), "Zoom Out", "view.zoomOut", json!({}), false);
+            small(ui, app, "bookPages", Some("Book Pages"), "Book Pages", "view.bookPages", json!({}), v.multi_page && v.book_pages);
         });
         stack(ui, |ui| {
             small(ui, app, "onePage", Some("One Page"), "One Page", "view.onePage", json!({}), v.fit == "onePage");
-            small(ui, app, "multiplePages", Some("Multiple Pages"), "Multiple Pages", "view.multiplePages", json!({}), v.multi_page);
+            small(ui, app, "multiplePages", Some("Multiple Pages"), "Multiple Pages", "view.multiplePages", json!({}), v.multi_page && !v.book_pages);
             small(ui, app, "pageWidth", Some("Page Width"), "Page Width", "view.pageWidth", json!({}), v.fit == "pageWidth");
         });
     });
@@ -2640,7 +2713,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Layouts", None, app, |ui, app| {
         let t = Tokens::get(ui.ctx());
         crate::rtl::Grid::new("smart_art_layout_gallery").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
-            for (k, layout) in SmartArtLayout::ALL.into_iter().enumerate() {
+            for (k, layout) in SmartArtLayout::ALL.into_iter().take(SMART_ART_TILES).enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(46.0, 31.0), Sense::click());
                 let on = g.layout == layout;
                 let fill = if on {
@@ -2658,6 +2731,14 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
                 }
                 if k % 4 == 3 {
                     ui.end_row();
+                }
+            }
+        });
+        menu_button(ui, app, "smartArt", Some("Change Layout"), "Change Layout", true, "smartArt.layout", |ui, app| {
+            for layout in SmartArtLayout::ALL.into_iter().skip(SMART_ART_TILES) {
+                if ui.pick_label(g.layout == layout, tl!(layout.label())).clicked() {
+                    let _ = app.run("smartArt.layout", json!({"layout": layout.id()}));
+                    ui.close();
                 }
             }
         });
@@ -3220,6 +3301,11 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
                 let mut params = crate::table_pen::border_params(app);
                 params["kind"] = json!(k);
                 mi(ui, app, l, "table.borders", params);
+            }
+            for (mark, kind) in [("\\", "diagDown"), ("/", "diagUp")] {
+                let mut params = crate::table_pen::border_params(app);
+                params["kind"] = json!(kind);
+                mi(ui, app, &format!("{} ({mark})", tl!("Diagonal")), "table.borders", params);
             }
             crate::ribbon_keys::sub_menu(ui, tl!("Inside Borders"), |ui| {
                 for (label, kind) in [("Horizontal", "insideHorizontal"), ("Vertical", "insideVertical")] {

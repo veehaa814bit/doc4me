@@ -4723,3 +4723,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Imfihlo nongxamiseko
+	Words Containing Find What	Amagama anombhalo okhangelwayo
+	QR Code	QR Code
+	External letter	Ileta yangaphandle
+	This text is too long for a QR code	Lo mbhalo mde kakhulu kwikhowudi ye-QR
+	This QR code may be hard to scan	Le khowudi ye-QR inokuba nzima ukuyiskena
+	Align Selected Objects	Lungelelanisa izinto ezikhethiweyo
+	Book Pages	Amaphepha encwadi
+	Distribute Horizontally	Sasaza ngokuthe tye
+	Distribute Vertically	Sasaza ngokuthe nkqo
+	Horizontal Ruler	Irula ethe tye
+	Remove Caption	Susa iCaption
+	Rotate This Page	Jikelezisa eli phepha
+	Update Caption Numbers	Hlaziya amanani eCaption
+	Update Page Numbers Only	Hlaziya amanani ephepha kuphela
+	Vertical Ruler	Irula ethe nkqo
+	Repeat Caption on Next Page	Phinda isihloko kwiphepha elilandelayo
+	Thai vowel or tone mark typed over another replaces it	Isikhamiso okanye uphawu lwethoni lwesiThai oluchwetezwe phezu kolunye luyaluthathela indawo
+	Flowchart	Itshati yokuhamba
+	Vertical Bullet List	Uluhlu lweebhulethi oluthe nkqo
+	Basic Chevron Process	Inkqubo esisiseko ye-chevron
+	Organization Chart	Itshati yombutho
+	Basic Timeline	Umgca wexesha osisiseko
+	Basic Target	Ithagethi esisiseko
+	Funnel	Ifanela
+	Gear	Igiya
+	Vertical Process	Inkqubo ethe nkqo
+	Inverted Pyramid	Iphiramidi eguquliweyo
+	Horizontal Hierarchy	Uluhlu oluthe tyaba
+	Linear Venn	I-Venn yomgca
+	Pin to Top	Phina phezulu
+	Unpin	Susa ukuphina
+	Pinned Fonts	Iifonti eziphiniweyo
+	Insert Alignment Tab	Faka ithebhu yolungelelwaniso
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Ncamathisela kwiseli nganye ekhethiweyo
+	Open each file in one window only	Vula ifayile nganye kwifestile enye kuphela
+	Show comments as markers when the page and the comments don't fit side by side	Bonisa izimvo njengeempawu xa iphepha nezimvo zingalingani ecaleni kwelinye

@@ -255,6 +255,54 @@ fn a_new_comments_balloon_is_shown_beside_a_narrow_page() {
     assert_eq!(comment_text(h.state(), new), "Seen");
 }
 
+/// File › Options › Display: where the balloons don't fit beside the page each comment is a marker
+/// at its edge, and the one clicked opens as a card in sight. Off until chosen; with room for them
+/// the balloons stay.
+#[test]
+fn a_narrow_window_shows_comment_markers_that_open_their_card() {
+    for (width, on, narrow) in [(1000.0, false, true), (1000.0, true, true), (1900.0, true, false)] {
+        let mut a = WordApp::new(Session::new(Document::from_text("one two three. Four five.\n\nLast line.")), Default::default());
+        let mut ids = Vec::new();
+        for (word, text) in [("two", "First"), ("five", "Second")] {
+            a.run("select.text", json!({"text": word})).unwrap();
+            ids.push(a.run("review.newComment", json!({"text": text})).unwrap()["id"].as_u64().unwrap() as u32);
+        }
+        a.run("view.commentsPane", json!({"value": false})).unwrap();
+        assert_eq!(a.run("ui.commentMarkers", json!({})).unwrap(), json!({"commentMarkers": false}), "off by default");
+        assert!(a.run("ui.commentMarkers", json!({"value": "yes"})).is_err());
+        a.run("ui.commentMarkers", json!({"value": on})).unwrap();
+        a.run("caret.docEnd", json!({})).unwrap();
+        a.canvas.balloon = None;
+        let mut h = crate::canvas::window_canvas_markup::sized_window(a, egui::vec2(width, 800.0), Some(0.08), 8);
+        let marks = h.state().canvas.comment_markers.clone();
+        if !on || !narrow {
+            assert!(marks.is_empty(), "width {width}, on {on}");
+            assert!(crate::canvas::markup_width(h.state()) > 0.0, "width {width}, on {on}: the balloons' place");
+            continue;
+        }
+        assert_eq!(crate::canvas::markup_width(h.state()), 0.0, "no markup area");
+        assert_eq!(marks.iter().map(|m| m.0).collect::<Vec<_>>(), ids, "a marker for each comment");
+        assert!(!marks[0].1.intersects(marks[1].1), "side by side on one line: {marks:?}");
+        assert!(h.state().canvas.balloon_rects.is_empty(), "no card until one is picked");
+        let view = h.state().canvas.canvas_rect.unwrap();
+        assert!(marks.iter().all(|m| view.contains_rect(m.1)), "{marks:?} in {view:?}");
+        for (id, mark) in marks {
+            click_at(&mut h, mark.center());
+            frames(&mut h, 4);
+            assert_eq!(h.state().canvas.balloon, Some(id), "the click opens that comment");
+            let cards = h.state().canvas.balloon_rects.clone();
+            assert_eq!(cards.iter().map(|c| c.0).collect::<Vec<_>>(), [id], "as one card");
+            assert!(cards[0].1.min.x >= view.min.x && cards[0].1.max.x <= view.max.x, "in sight: {:?} in {view:?}", cards[0].1);
+        }
+        // The document's text is as it was, and turning it off brings the balloons back.
+        assert!(body(&h).starts_with("one two three."));
+        h.state_mut().run("ui.commentMarkers", json!({"value": false})).unwrap();
+        frames(&mut h, 3);
+        assert!(h.state().canvas.comment_markers.is_empty());
+        assert!(crate::canvas::markup_width(h.state()) > 0.0);
+    }
+}
+
 /// A document that has come to be protected refuses what is typed in a comment: the text stays,
 /// and the document doesn't close without asking about it.
 #[test]

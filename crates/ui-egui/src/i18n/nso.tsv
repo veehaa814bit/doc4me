@@ -4723,3 +4723,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Sephiri le potlako
+	Words Containing Find What	Mantšu ao a nago le sengwalwa sa go nyaka
+	QR Code	QR Code
+	External letter	Lengwalo la ka ntle
+	This text is too long for a QR code	Sengwalwa se se telele kudu bakeng sa khoutu ya QR
+	This QR code may be hard to scan	Khoutu ye ya QR e ka ba thata go e sekena
+	Align Selected Objects	Beakanya dilo tše di kgethilwego
+	Book Pages	Matlakala a puku
+	Distribute Horizontally	Aba ka go rapama
+	Distribute Vertically	Aba ka go ema
+	Horizontal Ruler	Rula ya go rapama
+	Remove Caption	Tloša tlhaloso
+	Rotate This Page	Dikološa letlakala le
+	Update Caption Numbers	Mpshafatša dinomoro tša ditlhaloso
+	Update Page Numbers Only	Mpshafatša dinomoro tša matlakala fela
+	Vertical Ruler	Rula ya go ema
+	Repeat Caption on Next Page	Boeletša hlogwana letlakaleng le le latelago
+	Thai vowel or tone mark typed over another replaces it	Tumanoši goba leswao la segalo la Se-Thai leo le tlanywago godimo ga le lengwe le tšea legato la lona
+	Flowchart	Tšhate ya kelelo
+	Vertical Bullet List	Lenaneo la dipolete la go ema
+	Basic Chevron Process	Tshepetšo ya motheo ya chevron
+	Organization Chart	Tšhate ya mokgatlo
+	Basic Timeline	Mothaladi wa nako wa motheo
+	Basic Target	Nepo ya motheo
+	Funnel	Fanele
+	Gear	Kere
+	Vertical Process	Tshepetšo ya go ema
+	Inverted Pyramid	Piramiti ye e phethotšwego
+	Horizontal Hierarchy	Maemo a go rapalala
+	Linear Venn	Venn ya mothaladi
+	Pin to Top	Pina godimo
+	Unpin	Pinolla
+	Pinned Fonts	Difonte tše di pinilwego
+	Insert Alignment Tab	Tsenya thepo ya tekanetšo
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Kgomaretša seleng ye nngwe le ye nngwe ye kgethilwego
+	Open each file in one window only	Bula faele ye nngwe le ye nngwe lefasetereng le tee fela
+	Show comments as markers when the page and the comments don't fit side by side	Bontšha ditshwayotshwayo bjalo ka maswao ge letlakala le ditshwayotshwayo di sa lekane thoko ga tše dingwe

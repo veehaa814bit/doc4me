@@ -1719,6 +1719,15 @@ impl Reader<'_> {
                 .and_then(|v| v.trim().parse::<i64>().ok())
                 .map(|v| v.clamp(0, i64::from(doc4me_doc::connector::MAX_CORNER)) as u32);
         }
+        if let ShapeKind::Preset(_) = kind {
+            let guides = sppr.and_then(|s| s.child("a:prstGeom")).and_then(|g| g.child("a:avLst"));
+            extra.adjust = guides
+                .into_iter()
+                .flat_map(|l| l.children("a:gd"))
+                .filter_map(|d| doc4me_doc::preset::Adjust::read(d.attr("name")?, d.attr("fmla")?))
+                .take(doc4me_doc::preset::MAX_ADJUST)
+                .collect();
+        }
         // Arrowheads: any end type but `none` (ECMA-376 §20.1.10.33).
         let arrow = |tag: &str| {
             let e = ln?.child(tag)?;

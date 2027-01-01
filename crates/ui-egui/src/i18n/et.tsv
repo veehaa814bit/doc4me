@@ -4746,3 +4746,41 @@ spacing	Normal	Tavaline
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Salastatus ja kiireloomulisus
+	Words Containing Find What	Otsitavat teksti sisaldavad sõnad
+	QR Code	QR-kood
+	External letter	Väline kiri
+	This text is too long for a QR code	See tekst on QR-koodi jaoks liiga pikk
+	This QR code may be hard to scan	Seda QR-koodi võib olla raske skannida
+	Align Selected Objects	Joonda valitud objektid
+	Book Pages	Raamatu leheküljed
+	Distribute Horizontally	Jaota rõhtsalt
+	Distribute Vertically	Jaota püstiselt
+	Horizontal Ruler	Rõhtjoonlaud
+	Remove Caption	Eemalda pealdis
+	Rotate This Page	Pööra seda lehekülge
+	Update Caption Numbers	Uuenda pealdiste numbreid
+	Update Page Numbers Only	Uuenda ainult leheküljenumbreid
+	Vertical Ruler	Püstjoonlaud
+	Repeat Caption on Next Page	Korda pealdist järgmisel leheküljel
+	Thai vowel or tone mark typed over another replaces it	Teise peale tipitud tai vokaal või toonimärk asendab selle
+	Flowchart	Vooskeem
+	Vertical Bullet List	Püstine täpploend
+	Basic Chevron Process	Lihtne nooleprotsess
+	Organization Chart	Organisatsiooniskeem
+	Basic Timeline	Lihtne ajaskaala
+	Basic Target	Lihtne märklaud
+	Funnel	Lehter
+	Gear	Hammasratas
+	Vertical Process	Püstine protsess
+	Inverted Pyramid	Ümberpööratud püramiid
+	Horizontal Hierarchy	Rõhtne hierarhia
+	Linear Venn	Lineaarne Venn
+	Pin to Top	Kinnita ülaossa
+	Unpin	Vabasta
+	Pinned Fonts	Kinnitatud fondid
+	Insert Alignment Tab	Lisa joondustabulaator
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Kleebi igasse valitud lahtrisse
+	Open each file in one window only	Ava iga fail ainult ühes aknas
+	Show comments as markers when the page and the comments don't fit side by side	Kuva kommentaarid märkidena, kui leht ja kommentaarid kõrvuti ei mahu

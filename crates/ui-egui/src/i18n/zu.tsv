@@ -4723,3 +4723,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Imfihlo nokuphuthuma
+	Words Containing Find What	Amagama anombhalo oseshwayo
+	QR Code	QR Code
+	External letter	Incwadi yangaphandle
+	This text is too long for a QR code	Lo mbhalo mude kakhulu kukhodi ye-QR
+	This QR code may be hard to scan	Le khodi ye-QR ingaba nzima ukuyiskena
+	Align Selected Objects	Qondanisa izinto ezikhethiwe
+	Book Pages	Amakhasi encwadi
+	Distribute Horizontally	Sabalalisa ngokuvundlile
+	Distribute Vertically	Sabalalisa ngokuqondile
+	Horizontal Ruler	Irula evundlile
+	Remove Caption	Susa amazwibela
+	Rotate This Page	Zungezisa leli khasi
+	Update Caption Numbers	Buyekeza izinombolo zamazwibela
+	Update Page Numbers Only	Buyekeza izinombolo zekhasi kuphela
+	Vertical Ruler	Irula eqondile
+	Repeat Caption on Next Page	Phinda amagama-ncazo ekhasini elilandelayo
+	Thai vowel or tone mark typed over another replaces it	Unkamisa noma uphawu lwethoni lwesiThai oluthayiphwe phezu kolunye luyaluthathela indawo
+	Flowchart	Ishadi lokugeleza
+	Vertical Bullet List	Uhlu Lwezinhlamvu Oluqondile
+	Basic Chevron Process	Inqubo Eyisisekelo ye-Chevron
+	Organization Chart	Ishadi Lenhlangano
+	Basic Timeline	Umugqa Wesikhathi Oyisisekelo
+	Basic Target	Okuhlosiwe Okuyisisekelo
+	Funnel	Ifanela
+	Gear	Igiya
+	Vertical Process	Inqubo Eqondile
+	Inverted Pyramid	Iphiramidi Ehlanekezelwe
+	Horizontal Hierarchy	Uhlaka Oluvundlile
+	Linear Venn	I-Venn Eqondile
+	Pin to Top	Phina Phezulu
+	Unpin	Susa Ukuphina
+	Pinned Fonts	Amafonti Aphiniwe
+	Insert Alignment Tab	Faka Ithebhu Yokuqondanisa
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Namathisela Kuseli Ngalinye Elikhethiwe
+	Open each file in one window only	Vula ifayela ngalinye ewindini elilodwa kuphela
+	Show comments as markers when the page and the comments don't fit side by side	Bonisa amazwana njengezimpawu uma ikhasi namazwana kungangeni eceleni kwelinye

@@ -204,6 +204,10 @@ pub struct CanvasState {
     balloon_h: f32,
     /// Screen rects of the comment balloons last frame (for the control channel and tests).
     pub balloon_rects: Vec<(u32, Rect)>,
+    /// The comments stand as markers at the page's edge ([`crowded`]), as the last frame found.
+    pub(crate) comments_crowded: bool,
+    /// Screen rects of those markers last frame.
+    pub(crate) comment_markers: Vec<(u32, Rect)>,
     /// The comment chosen in the Comments pane, with the document it is in.
     pub(crate) pane_comment: Option<(u64, u32)>,
     /// What a screen reader is told now ([`crate::announce`]).
@@ -498,6 +502,8 @@ impl Default for CanvasState {
             balloon_reply: false,
             balloon_h: 0.0,
             balloon_rects: Vec::new(),
+            comments_crowded: false,
+            comment_markers: Vec::new(),
             pane_comment: None,
             announcement: None,
             table_tool: None,
@@ -629,8 +635,40 @@ fn on_page_gap(rects: &[Rect], bands: &[(f32, f32)], p: Pos2) -> bool {
     })
 }
 
+/// The markup area's width where there is one (points).
+const MARKUP_COLUMN: f32 = 216.0;
+
 /// Width of the markup area beside each page for comment and revision balloons (points), or 0.
 pub fn markup_width(app: &WordApp) -> f32 {
+    let [comments, others] = markup_needs(app);
+    if others || (comments && !markers_shown(app)) { MARKUP_COLUMN } else { 0.0 }
+}
+
+/// Comments stand as markers at the page's edge, and the one picked opens as a card over the page:
+/// the setting is on, only comments need the markup area, and it doesn't fit beside the page. (Behaviour from
+/// KhianKrub, where it can't be turned off; here it is off until chosen.)
+fn markers_shown(app: &WordApp) -> bool {
+    app.ui.comment_markers && app.canvas.comments_crowded
+}
+
+/// Whether a page `rects` shows and the markup area are wider together than the document area, with
+/// only comments needing it. The zooms that fit the window make room for the area themselves, and
+/// Web Layout and Reading Mode size the page by it.
+fn crowded(app: &WordApp, rects: &[Rect], scale: f32) -> bool {
+    let v = &app.session.view;
+    let [comments, others] = markup_needs(app);
+    if !app.ui.comment_markers || !comments || others {
+        return false;
+    }
+    if v.read_mode || v.mode != doc4me_layout::ViewMode::Print || matches!(v.fit.as_str(), "pageWidth" | "onePage" | "multiplePages") {
+        return false;
+    }
+    let page = rects.iter().map(|r| r.width()).fold(0.0_f32, f32::max);
+    app.canvas.canvas_rect.is_some_and(|area| page > 0.0 && page + MARKUP_COLUMN * scale + 2.0 * GAP + 20.0 > area.width())
+}
+
+/// What needs the markup area: [comments, revisions (formatting, moves, deletions)].
+fn markup_needs(app: &WordApp) -> [bool; 2] {
     // Word shows comments either in balloons (contextual) or in the Comments pane (list); Track
     // Changes Options can put every revision inline (`Session::balloons_shown`).
     let s = &app.session;
@@ -639,7 +677,8 @@ pub fn markup_width(app: &WordApp) -> f32 {
     let formats = m.formatting && doc4me_engine::cmd::review::has_format_changes(&s.doc);
     let moves = m.insertions_deletions && doc4me_engine::cmd::moves::has_moves(&s.doc);
     let deletions = s.revisions_in_balloons() && doc4me_engine::cmd::review::has_deletions(&s.doc);
-    if s.balloons_shown() && (comments || formats || moves || deletions) { 216.0 } else { 0.0 }
+    let shown = s.balloons_shown();
+    [shown && comments, shown && (formats || moves || deletions)]
 }
 
 /// A page dimension (points) safe to lay out: finite, at least 1 pt, at most `cap`.
@@ -686,6 +725,49 @@ fn place_pages(sizes: &[(f32, f32)], markup: f32, scale: f32, cols: usize, avail
             x += slot + GAP;
         }
         y += h + GAP;
+    }
+    (rects, vec2(content_w, y.max(avail.y)))
+}
+
+/// Book Pages: the first page (the cover) alone in the right-hand slot of its row,
+/// then the rest in facing pairs (2–3, 4–5…), as a printed book opens. Each row is centred as a
+/// pair, so the cover sits right above the right-hand pages; pages of different heights are
+/// centred on their row. Returns what [`place_pages`] returns.
+fn place_book_pages(sizes: &[(f32, f32)], markup: f32, scale: f32, avail: egui::Vec2) -> (Vec<Rect>, egui::Vec2) {
+    let scale = if scale.is_finite() { scale.clamp(0.01, 10.0) } else { PX_PER_PT };
+    let markup = if markup.is_finite() { markup.clamp(0.0, 10_000.0) } else { 0.0 };
+    let avail = vec2(if avail.x.is_finite() { avail.x.max(0.0) } else { 0.0 }, if avail.y.is_finite() { avail.y.max(0.0) } else { 0.0 });
+    let sizes: Vec<(f32, f32)> = sizes.iter().map(|&(w, h)| (sane_dim(w, 1e5), sane_dim(h, 1e6))).collect();
+    let slot = |w: f32| (w + markup) * scale;
+    // Rows: the cover, then pairs. Each row has an empty left slot as wide as `lead` (the cover's
+    // missing partner, as wide as the cover), its width and its height on screen.
+    let mut rows: Vec<(std::ops::Range<usize>, f32, f32, f32)> = Vec::new();
+    if let Some(&(w, h)) = sizes.first() {
+        let lead = slot(w) + GAP;
+        rows.push((0..1, lead, lead + slot(w), h * scale));
+    }
+    let mut i = 1;
+    while i < sizes.len() {
+        let end = (i + 2).min(sizes.len());
+        let row = sizes.get(i..end).unwrap_or_default();
+        let w = row.iter().map(|&(pw, _)| slot(pw)).sum::<f32>() + GAP * (row.len().saturating_sub(1)) as f32;
+        let h = row.iter().map(|&(_, ph)| ph * scale).fold(0.0f32, f32::max);
+        rows.push((i..end, 0.0, w, h));
+        i = end;
+    }
+    let widest = rows.iter().map(|r| r.2).fold(0.0f32, f32::max);
+    let content_w = (widest + 2.0 * GAP).max(avail.x);
+    let mut rects = Vec::with_capacity(sizes.len());
+    let mut y = GAP;
+    for (range, lead, row_w, row_h) in &rows {
+        // A lone last page stays on the left, as the left-hand page of its spread.
+        let pair_w = if range.len() == 1 && *lead == 0.0 { 2.0 * row_w + GAP } else { *row_w };
+        let mut x = (content_w - pair_w) / 2.0 + lead;
+        for &(w, ph) in sizes.get(range.clone()).unwrap_or_default() {
+            rects.push(Rect::from_min_size(pos2(x, y + (row_h - ph * scale) / 2.0), vec2(w * scale, ph * scale)));
+            x += slot(w) + GAP;
+        }
+        y += row_h + GAP;
     }
     (rects, vec2(content_w, y.max(avail.y)))
 }
@@ -903,9 +985,10 @@ pub fn geometry(app: &WordApp, l: &DocLayout, avail: egui::Vec2) -> Geometry {
     } else {
         (1, true)
     };
-    let cols = columns_for(avail.x, maxw * scale, l.pages.len(), min_cols, auto);
+    let book = v.book_pages && v.multi_page && min_cols == 2;
+    let cols = if book { l.pages.len().clamp(1, 2) } else { columns_for(avail.x, maxw * scale, l.pages.len(), min_cols, auto) };
     let sizes: Vec<(f32, f32)> = l.pages.iter().map(|p| (p.w, p.h)).collect();
-    let (mut rects, mut size) = place_pages(&sizes, markup, scale, cols, avail);
+    let (mut rects, mut size) = if book { place_book_pages(&sizes, markup, scale, avail) } else { place_pages(&sizes, markup, scale, cols, avail) };
     let mut bands: Vec<(f32, f32)> = rects.iter().map(|r| (0.0, r.height())).collect();
     let editing_part = matches!(app.session.sel.focus.story, StoryRef::Part(_));
     if v.hide_white_space && v.mode == doc4me_layout::ViewMode::Print && !v.read_mode && cols == 1 && !editing_part && rects.len() > 1 {
@@ -1135,6 +1218,7 @@ fn page_sig(app: &WordApp, content: std::rc::Rc<PageContent>, scale_px: f32, dim
     app.session.prefs.screen_text_smoothing.hash(&mut h);
     format!("{:?}", app.session.doc.settings.page_picture).hash(&mut h);
     format!("{:?}{:?}", app.session.doc.settings.page_color, app.session.doc.settings.watermark).hash(&mut h);
+    format!("{:?}", app.session.doc.settings.official_marks).hash(&mut h);
     app.session.doc.media.len().hash(&mut h);
     content.frame.hash(&mut h);
     PageSig { base: h.finish(), content }
@@ -1361,9 +1445,12 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     }
     let show_ruler = app.session.view.ruler && app.session.view.mode == doc4me_layout::ViewMode::Print && !app.session.view.read_mode;
     let (hruler, vruler, area) = if show_ruler {
-        let h = Rect::from_min_max(pos2(full.min.x + RULER, full.min.y), pos2(full.max.x, full.min.y + RULER));
-        let v = Rect::from_min_max(pos2(full.min.x, full.min.y + RULER), pos2(full.min.x + RULER, full.max.y));
-        (Some(h), Some(v), Rect::from_min_max(pos2(full.min.x + RULER, full.min.y + RULER), full.max))
+        // Either ruler can be off on its own (View › Horizontal Ruler, Vertical Ruler).
+        let (show_h, show_v) = (app.session.view.ruler_horizontal, app.session.view.ruler_vertical);
+        let min = pos2(full.min.x + if show_v { RULER } else { 0.0 }, full.min.y + if show_h { RULER } else { 0.0 });
+        let h = show_h.then(|| Rect::from_min_max(pos2(min.x, full.min.y), pos2(full.max.x, min.y)));
+        let v = show_v.then(|| Rect::from_min_max(pos2(full.min.x, min.y), pos2(min.x, full.max.y)));
+        (h, v, Rect::from_min_max(min, full.max))
     } else {
         (None, None, full)
     };
@@ -1828,6 +1915,11 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             return (resp, rects);
         }
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
+        let now = crowded(app, &rects, geo.scale);
+        if now != app.canvas.comments_crowded {
+            app.canvas.comments_crowded = now;
+            ui.ctx().request_repaint();
+        }
         crate::comment_mark::show(app, &painter, &rects, &layout, geo.scale, t.accent);
         // Find › Reading Highlight, and what the Navigation pane's search found.
         for (pi, story, r) in found_marks(app, &layout).iter() {
@@ -2054,6 +2146,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     let on_balloon = |app: &WordApp| {
         let at = ui.input(|i| i.pointer.interact_pos());
         app.canvas.balloon_rects.iter().any(|(id, card)| app.canvas.balloon == Some(*id) && at.is_some_and(|at| card.contains(at)))
+            || app.canvas.comment_markers.iter().any(|(_, mark)| at.is_some_and(|at| mark.contains(at)))
     };
     if !middle_gesture && app.canvas.balloon.is_some() && ui.input(|i| i.pointer.any_pressed()) && resp.contains_pointer() && !on_balloon(app) {
         deselect_balloon(app, ui.ctx());
@@ -2100,9 +2193,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     crate::a11y::expose(app, ui.ctx(), resp.id, &live, &rects, area);
     if table_preview.is_some() {
         // The pointer is on the grid; a click on the page closes it.
-        if let (Some(h), Some(v)) = (hruler, vruler) {
-            rulers(app, ui, h, v, &rects, &live, geo.scale);
-        }
+        rulers(app, ui, hruler, vruler, &rects, &live, geo.scale);
         return;
     }
     // Double-click the space between two pages (or the line between them) to hide or show it.
@@ -2289,9 +2380,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         }
     }
     let _ = origin;
-    if let (Some(h), Some(v)) = (hruler, vruler) {
-        rulers(app, ui, h, v, &rects, &layout, geo.scale);
-    }
+    rulers(app, ui, hruler, vruler, &rects, &layout, geo.scale);
     if app.ui.mini_toolbar {
         crate::mini_toolbar::show(app, ui.ctx(), app.canvas.mini_anchor, area);
     }
@@ -2351,11 +2440,13 @@ fn comment_at_selection(s: &doc4me_engine::Session) -> Option<u32> {
 /// in place, with Reply, Resolve and Delete (the same commands as the Comments pane).
 fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Rect], layout: &DocLayout, scale: f32) {
     app.canvas.balloon_rects.clear();
+    app.canvas.comment_markers.clear();
     let mw = markup_width(app);
-    if app.canvas.balloon.is_some_and(|id| mw <= 0.0 || !app.session.doc.comments.contains_key(&id)) {
+    let markers = mw <= 0.0 && markers_shown(app) && markup_needs(app)[0];
+    if app.canvas.balloon.is_some_and(|id| (mw <= 0.0 && !markers) || !app.session.doc.comments.contains_key(&id)) {
         deselect_balloon(app, ui.ctx());
     }
-    if mw <= 0.0 {
+    if mw <= 0.0 && !markers {
         return;
     }
     let t = Tokens::get(ui.ctx());
@@ -2375,17 +2466,23 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     let m = &app.session.prefs.markup;
     let comments = if m.comments { doc4me_engine::cmd::review::comment_list(&app.session) } else { Vec::new() };
     // Track Changes Options can show only the comment at the caret (or the one being edited).
-    let only = (m.comment_display == doc4me_layout::display::CommentDisplay::Selected)
+    // So do markers, where the comment picked or at the caret opens as a card.
+    let only = (markers || m.comment_display == doc4me_layout::display::CommentDisplay::Selected)
         .then(|| app.canvas.balloon.or_else(|| comment_at_selection(&app.session)));
+    let mut marks: Vec<(usize, f32, u32, Pos)> = Vec::new();
     for (id, pos) in comments {
         let Some(pos) = pos else { continue };
-        if only.is_some_and(|shown| shown != Some(id)) {
-            continue;
-        }
-        if app.session.doc.comments.get(&id).is_some_and(is_reply) {
+        let hidden = only.is_some_and(|shown| shown != Some(id));
+        if (hidden && !markers) || app.session.doc.comments.get(&id).is_some_and(is_reply) {
             continue;
         }
         let Some(c) = layout.caret_on(&pos, app.session.page_hint) else { continue };
+        if markers {
+            marks.push((c.page, c.top + c.height / 2.0, id, pos.clone()));
+        }
+        if hidden {
+            continue;
+        }
         by_page.entry(c.page).or_default().push((c.x, c.top + c.height, Balloon::Comment(id), pos));
     }
     let formats = if m.formatting { doc4me_engine::cmd::review::format_changes(&app.session) } else { Vec::new() };
@@ -2419,10 +2516,43 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     for (pi, pr) in rects.iter().enumerate() {
         let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
         let area = Rect::from_min_max(pos2(pr.max.x, pr.min.y), pos2(pr.max.x + mw * page_scale, pr.max.y));
-        if area.intersects(clip) {
+        if mw > 0.0 && area.intersects(clip) {
             painter.rect_filled(area, 0.0, t.markup_area);
             painter.line_segment([area.left_top(), area.left_bottom()], Stroke::new(1.0, t.markup_edge));
         }
+    }
+    // Comments on one line stand side by side, the first at the edge.
+    let mut row: Option<(usize, f32, f32)> = None;
+    for (pi, y, id, pos) in marks {
+        let Some(pr) = rects.get(pi) else { continue };
+        let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
+        let side = (18.0 * page_scale / PX_PER_PT).clamp(14.0, 26.0);
+        // At the page's right edge, or the window's when the page runs past it.
+        let edge = pr.max.x.min(clip.max.x - 6.0) - side;
+        let x = match row {
+            Some((page, line, x)) if page == pi && (line - y).abs() < 1.0 => x - side - 2.0,
+            _ => edge,
+        };
+        row = Some((pi, y, x));
+        let mark = Rect::from_center_size(pos2(x, pr.min.y + y * page_scale), vec2(side, side));
+        if !mark.intersects(clip) {
+            continue;
+        }
+        let r = ui.interact(mark, ui.scope_id().with(("comment_marker", id)), Sense::click());
+        let on = only.flatten() == Some(id);
+        painter.rect(mark, 4.0, if on || r.hovered() { t.checked } else { t.balloon }, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        crate::icons::paint(painter, mark.shrink(side * 0.18), "comment", t.accent, t.accent);
+        let name = app.session.doc.comments.get(&id).map(|c| {
+            let text: String = app.session.doc.plain_text(StoryRef::Part(c.part)).chars().take(200).collect();
+            format!("{}: {}: {}", tl!("Comment"), author_name(&c.author), text.trim())
+        });
+        let name = name.unwrap_or_default();
+        crate::widgets::name_button(&r, &name);
+        let r = r.on_hover_text(&name).on_hover_cursor(egui::CursorIcon::PointingHand);
+        if r.clicked() {
+            clicked = Some((id, pos));
+        }
+        app.canvas.comment_markers.push((id, mark));
     }
     let mut pages: Vec<usize> = by_page.keys().copied().collect();
     pages.sort_unstable();
@@ -2434,8 +2564,11 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
         }
         list.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)));
         let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
-        let x0 = pr.max.x + 10.0;
-        let w = (mw * page_scale - 20.0).max(60.0);
+        let w = (MARKUP_COLUMN * page_scale - 20.0).max(60.0).min((clip.width() - 16.0).max(60.0));
+        // A card that has no markup area lies over the page's edge where the window ends.
+        let beside = pr.max.x + 10.0;
+        let over_page = markers && beside + w > clip.max.x - 8.0;
+        let x0 = if over_page { (clip.max.x - w - 8.0).max(clip.min.x + 8.0) } else { beside };
         let mut next_y = pr.min.y;
         for (ax, ay, item, pos) in list.iter() {
             let id = match item {
@@ -2480,7 +2613,8 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
             let fs = (11.0 * page_scale / PX_PER_PT).clamp(8.0, 16.0);
             let thread: Vec<u32> = replies.get(id).cloned().unwrap_or_default();
             let anchor = pos2(pr.min.x + ax * page_scale, pr.min.y + ay * page_scale);
-            let top = (anchor.y - 12.0).max(next_y);
+            // Over the page it goes under the line with the comment, not on it.
+            let top = (anchor.y + if over_page { 4.0 } else { -12.0 }).max(next_y);
             let active = app.canvas.balloon == Some(*id);
             // Lay out a read-only balloon's text: the comment, then each reply under a rule.
             let mut lines: Vec<(std::sync::Arc<egui::Galley>, f32)> = Vec::new();
@@ -2507,13 +2641,15 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
             let selected = active || (app.session.sel.focus.path == pos.path && app.session.sel.focus.story == pos.story);
             // Leader: from the anchor along the text to the page edge, then to the card.
             let lead = Stroke::new(if selected { 1.5 } else { 1.0 }, color.linear_multiply(if selected { 1.0 } else { 0.7 }));
-            dashed(
-                painter,
-                anchor,
-                pos2(pr.max.x, anchor.y),
-                Stroke::new(lead.width, on_paper(ai).linear_multiply(if selected { 1.0 } else { 0.7 })),
-            );
-            painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
+            if !over_page {
+                dashed(
+                    painter,
+                    anchor,
+                    pos2(pr.max.x, anchor.y),
+                    Stroke::new(lead.width, on_paper(ai).linear_multiply(if selected { 1.0 } else { 0.7 })),
+                );
+                painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
+            }
             let card = if active {
                 active_balloon(app, ui, painter, *id, &thread, card, fs, color)
             } else {
@@ -3390,14 +3526,16 @@ fn paint_text_drop(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &
 }
 
 /// Horizontal and vertical rulers for the caret's page and paragraph.
-fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layout: &DocLayout, scale: f32) {
+fn rulers(app: &mut WordApp, ui: &mut Ui, h: Option<Rect>, v: Option<Rect>, rects: &[Rect], layout: &DocLayout, scale: f32) {
     let t = Tokens::get(ui.ctx());
-    let p = ui.painter();
-    let corner = Rect::from_min_max(pos2(v.min.x, h.min.y), pos2(v.max.x, h.max.y));
-    p.rect_filled(corner, 0.0, t.canvas);
-    p.rect_filled(h, 0.0, t.canvas);
-    p.rect_filled(v, 0.0, t.canvas);
-    crate::ruler_tabs::selector(app, ui, corner);
+    for bar in h.iter().chain(&v) {
+        ui.painter().rect_filled(*bar, 0.0, t.canvas);
+    }
+    if let (Some(h), Some(v)) = (h, v) {
+        let corner = Rect::from_min_max(pos2(v.min.x, h.min.y), pos2(v.max.x, h.max.y));
+        ui.painter().rect_filled(corner, 0.0, t.canvas);
+        crate::ruler_tabs::selector(app, ui, corner);
+    }
     let caret_page = app.session.page_hint.min(layout.pages.len().saturating_sub(1));
     let pi = ruler_page(rects, caret_page, app.canvas.canvas_rect);
     let (Some(page), Some(pr)) = (layout.pages.get(pi), rects.get(pi)) else { return };
@@ -3406,81 +3544,84 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
     let own_section = layout.pages.get(caret_page).is_some_and(|p| p.section == page.section);
     let scale = page_screen_scale(*pr, page, scale);
     let sect = app.session.doc.sections().get(page.section).map(|(_, s)| (*s).clone()).unwrap_or_default();
-    // Horizontal.
-    let hp = ui.painter_at(h);
-    let x0 = pr.min.x;
-    let bar = Rect::from_min_max(pos2(x0, h.min.y + 4.0), pos2(x0 + page.w * scale, h.max.y - 3.0));
-    hp.rect_filled(bar, 0.0, t.ruler_margin);
-    let text = Rect::from_min_max(pos2(x0 + page.body.x * scale, bar.min.y), pos2(x0 + page.body.right() * scale, bar.max.y));
-    hp.rect_filled(text, 0.0, t.ruler);
-    page_setup_on_double_click(app, ui, bar.intersect(h), "ruler_h_page_setup");
-    // As the page draws it: a list level's indents are in the layout's formatting, not in the styles'.
-    let focus = app.session.sel.focus.clone();
-    let rp = on_caret_page
-        .then(|| {
-            layout
-                .para_props_at(&focus, pi)
-                .cloned()
-                .or_else(|| app.session.doc.para_at(&focus).map(|para| app.session.doc.styles.resolve_para(&para.props)))
-        })
-        .flatten();
     // Graduations in the File › Options unit.
     let (unit, div, step) = ruler_scale(app.session.units());
-    // The caret paragraph's reading direction anchors the whole scale (#692): for a right-to-left
-    // paragraph it runs from the page's right edge and the numbers increase right-to-left, so the
-    // ruler matches the indent and tab markers, which sit at the paragraph's start edge.
-    let rtl = rp.as_ref().map_or(sect.rtl && !on_caret_page, |rp| rp.bidi);
     // What a drag snaps to.
     let grid = crate::ruler_indents::drag_step(ui, unit, div);
-    let origin = if rtl { page.w - page.body.right() } else { page.body.x };
-    // A distance along the reading direction (points from the page's start edge) and back.
-    let sx = |d: f32| ruler_x(d, x0, scale, page.w, rtl);
-    let s_at = |x: f32| ruler_d(x, x0, scale, page.w, rtl);
-    for (d, mark) in ruler_marks(origin, page.w, (unit, div, step), scale) {
-        let x = sx(d);
-        match mark {
-            RulerMark::Label(n) => {
-                hp.text(pos2(x, bar.center().y), egui::Align2::CENTER_CENTER, n.abs().to_string(), regular(9.5), t.ruler_tick);
+    if let Some(h) = h {
+        // Horizontal.
+        let hp = ui.painter_at(h);
+        let x0 = pr.min.x;
+        let bar = Rect::from_min_max(pos2(x0, h.min.y + 4.0), pos2(x0 + page.w * scale, h.max.y - 3.0));
+        hp.rect_filled(bar, 0.0, t.ruler_margin);
+        let text = Rect::from_min_max(pos2(x0 + page.body.x * scale, bar.min.y), pos2(x0 + page.body.right() * scale, bar.max.y));
+        hp.rect_filled(text, 0.0, t.ruler);
+        page_setup_on_double_click(app, ui, bar.intersect(h), "ruler_h_page_setup");
+        // As the page draws it: a list level's indents are in the layout's formatting, not in the styles'.
+        let focus = app.session.sel.focus.clone();
+        let rp = on_caret_page
+            .then(|| {
+                layout
+                    .para_props_at(&focus, pi)
+                    .cloned()
+                    .or_else(|| app.session.doc.para_at(&focus).map(|para| app.session.doc.styles.resolve_para(&para.props)))
+            })
+            .flatten();
+        // The caret paragraph's reading direction anchors the whole scale (#692): for a right-to-left
+        // paragraph it runs from the page's right edge and the numbers increase right-to-left, so the
+        // ruler matches the indent and tab markers, which sit at the paragraph's start edge.
+        let rtl = rp.as_ref().map_or(sect.rtl && !on_caret_page, |rp| rp.bidi);
+        let origin = if rtl { page.w - page.body.right() } else { page.body.x };
+        // A distance along the reading direction (points from the page's start edge) and back.
+        let sx = |d: f32| ruler_x(d, x0, scale, page.w, rtl);
+        let s_at = |x: f32| ruler_d(x, x0, scale, page.w, rtl);
+        for (d, mark) in ruler_marks(origin, page.w, (unit, div, step), scale) {
+            let x = sx(d);
+            match mark {
+                RulerMark::Label(n) => {
+                    hp.text(pos2(x, bar.center().y), egui::Align2::CENTER_CENTER, n.abs().to_string(), regular(9.5), t.ruler_tick);
+                }
+                RulerMark::Tick(len) => {
+                    hp.line_segment([pos2(x, bar.center().y - len / 2.0), pos2(x, bar.center().y + len / 2.0)], Stroke::new(1.0, t.ruler_tick));
+                }
             }
-            RulerMark::Tick(len) => {
-                hp.line_segment([pos2(x, bar.center().y - len / 2.0), pos2(x, bar.center().y + len / 2.0)], Stroke::new(1.0, t.ruler_tick));
+        }
+        // Margins: the edges of the white text area drag the section's margins. Registered before
+        // the indent markers, so a marker sitting on an edge keeps the pointer where they overlap.
+        let (le, re) = (x0 + page.body.x * scale, x0 + page.body.right() * scale);
+        for (edge, zone) in [
+            (MarginEdge::Left, Rect::from_min_max(pos2(le - 10.0, bar.min.y), pos2(le + 3.0, bar.max.y))),
+            (MarginEdge::Right, Rect::from_min_max(pos2(re - 3.0, bar.min.y), pos2(re + 10.0, bar.max.y))),
+        ] {
+            if own_section {
+                margin_handle(app, ui, edge, zone, |p| (p.x - x0) / scale, &sect, grid);
             }
         }
-    }
-    // Margins: the edges of the white text area drag the section's margins. Registered before
-    // the indent markers, so a marker sitting on an edge keeps the pointer where they overlap.
-    let (le, re) = (x0 + page.body.x * scale, x0 + page.body.right() * scale);
-    for (edge, zone) in [
-        (MarginEdge::Left, Rect::from_min_max(pos2(le - 10.0, bar.min.y), pos2(le + 3.0, bar.max.y))),
-        (MarginEdge::Right, Rect::from_min_max(pos2(re - 3.0, bar.min.y), pos2(re + 10.0, bar.max.y))),
-    ] {
-        if own_section {
-            margin_handle(app, ui, edge, zone, |p| (p.x - x0) / scale, &sect, grid);
+        // The spaces between the section's columns; the indent markers go over them.
+        let columns = if on_caret_page { crate::column_ruler::show(app, ui, layout, pi, bar, x0, scale) } else { None };
+        // The caret line's column: of the text, its table cell or its text box.
+        let (col_x, w) =
+            layout.para_column_at(&focus, pi).or_else(|| crate::table_ruler::text_area(app, layout, pi)).unwrap_or((page.body.x, page.body.w));
+        let start = if rtl { page.w - (col_x + w) } else { col_x };
+        if let Some(rp) = rp {
+            // Indents and tabs are measured from the paragraph's start edge: the right margin of a
+            // right-to-left paragraph, where the start-indent markers sit.
+            let px = |s: f32| sx(start + s);
+            let dist_at = |x: f32| s_at(x) - start;
+            let tab_ruler = crate::ruler_tabs::Ruler { bar, text, width: w, step: unit / div as f32 / 2.0, rtl, x_of: &px, dist_at: &dist_at };
+            crate::ruler_tabs::stops(app, ui, &hp, &tab_ruler, &rp.tabs);
+            // Over the ruler's own surface, where a press sets a tab stop.
+            if let Some(columns) = &columns {
+                crate::column_ruler::grips(app, ui, columns, bar, x0, scale, grid);
+            }
+            // Table column borders, registered before the paragraph indent grips.
+            crate::table_ruler::columns(app, ui, layout, pi, bar, x0, scale);
+            // The indent markers, over all of those.
+            let indents = crate::ruler_indents::Indents::of(&rp, page.number, app.session.doc.settings.odf.is_some());
+            crate::ruler_indents::markers(app, ui, &hp, &tab_ruler, &indents, (start, page.w - start - w), grid);
         }
     }
-    // The spaces between the section's columns; the indent markers go over them.
-    let columns = if on_caret_page { crate::column_ruler::show(app, ui, layout, pi, bar, x0, scale) } else { None };
-    // The caret line's column: of the text, its table cell or its text box.
-    let (col_x, w) =
-        layout.para_column_at(&focus, pi).or_else(|| crate::table_ruler::text_area(app, layout, pi)).unwrap_or((page.body.x, page.body.w));
-    let start = if rtl { page.w - (col_x + w) } else { col_x };
-    if let Some(rp) = rp {
-        // Indents and tabs are measured from the paragraph's start edge: the right margin of a
-        // right-to-left paragraph, where the start-indent markers sit.
-        let px = |s: f32| sx(start + s);
-        let dist_at = |x: f32| s_at(x) - start;
-        let tab_ruler = crate::ruler_tabs::Ruler { bar, text, width: w, step: unit / div as f32 / 2.0, rtl, x_of: &px, dist_at: &dist_at };
-        crate::ruler_tabs::stops(app, ui, &hp, &tab_ruler, &rp.tabs);
-        // Over the ruler's own surface, where a press sets a tab stop.
-        if let Some(columns) = &columns {
-            crate::column_ruler::grips(app, ui, columns, bar, x0, scale, grid);
-        }
-        // Table column borders, registered before the paragraph indent grips.
-        crate::table_ruler::columns(app, ui, layout, pi, bar, x0, scale);
-        // The indent markers, over all of those.
-        let indents = crate::ruler_indents::Indents::of(&rp, page.number, app.session.doc.settings.odf.is_some());
-        crate::ruler_indents::markers(app, ui, &hp, &tab_ruler, &indents, (start, page.w - start - w), grid);
-    }
+    let Some(v) = v else { return };
     // Vertical.
     let vp = ui.painter_at(v);
     let y0 = pr.min.y;
@@ -3985,6 +4126,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     item(ui, app, "Paste", "edit.paste", json!({}));
     item(ui, app, "Keep Text Only", "edit.pasteText", json!({}));
     item(ui, app, "Merge Formatting", "edit.pasteMerge", json!({}));
+    if crate::widgets::enabled(app, "edit.pasteIntoCells") {
+        item(ui, app, "Paste into Every Selected Cell", "edit.pasteIntoCells", json!({}));
+    }
     item(ui, app, "Paste Special…", "edit.pasteSpecial", json!({}));
     ui.separator();
     if crate::number_select::active(app).is_some() {
@@ -3994,6 +4138,10 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, "Increase Indent", "para.indent", json!({}));
         item(ui, app, "Decrease Indent", "para.outdent", json!({}));
         ui.separator();
+    }
+    // After Convert to Thai Digits, the selected text that must stay Arabic goes back to 0–9.
+    if doc4me_engine::cmd::format::selection_has_thai_digits(&app.session) {
+        item(ui, app, "Convert to Arabic Digits", "format.arabicDigits", json!({}));
     }
     if let Some(syn) = app.canvas.context_synonyms.clone().and_then(|v| v.as_array().cloned()).filter(|a| !a.is_empty()) {
         crate::ribbon_keys::sub_menu(ui, tl!("Synonyms"), |ui| {
@@ -4028,6 +4176,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
                 ui.close();
             }
             item(ui, app, "Remove Hyperlink", "insert.removeLink", json!({}));
+            item(ui, app, "QR Code", "insert.qrCode", json!({}));
         }
         None => item(ui, app, "Link…", "ui.dialog", json!({"name": "link"})),
     }
@@ -4040,7 +4189,18 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     } else if doc4me_engine::cmd::references::caret_in_toc(&app.session) {
         ui.separator();
         item(ui, app, tl!("Update Field"), "references.updateToc", json!({}));
+        item(ui, app, "Update Page Numbers Only", "references.updateTocPages", json!({}));
         item(ui, app, "Remove Table of Contents", "references.removeToc", json!({}));
+    } else if doc4me_engine::cmd::ref_lists::caption_list_at_caret(&app.session).is_some() {
+        ui.separator();
+        item(ui, app, "Update Table", "references.updateListHere", json!({}));
+        item(ui, app, "Update Page Numbers Only", "references.updateListHere", json!({"pagesOnly": true}));
+        item(ui, app, "Delete Table", "references.removeListHere", json!({}));
+    }
+    if doc4me_engine::cmd::references::caption_at_caret(&app.session).is_some() {
+        ui.separator();
+        item(ui, app, "Update Caption Numbers", "references.updateCaptionNumbers", json!({}));
+        item(ui, app, "Remove Caption", "references.removeCaption", json!({}));
     }
     if doc4me_engine::cmd::objects::selected_embedded_file(&app.session).is_ok() {
         ui.separator();
@@ -4063,6 +4223,11 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, "Reset Picture", "picture.reset", json!({}));
         item(ui, app, "Size and Crop…", "ui.tab", json!({"tab": "Picture Format"}));
         item(ui, app, if crate::crop::active(app).is_some() { "Leave Crop" } else { "Crop" }, "ui.crop", json!({}));
+        crate::ribbon_keys::sub_menu(ui, tl!("Compress Pictures"), |ui| {
+            for ppi in [330, 220, 150, 96] {
+                crate::ribbon::mi_text(ui, app, &format!("{ppi} ppi"), "picture.compress", json!({"ppi": ppi}));
+            }
+        });
     }
     if picture || object {
         item(ui, app, "Insert Caption…", "references.caption", json!({}));
@@ -4070,7 +4235,11 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     if crate::widgets::enabled(app, "shape.fill") {
         item(ui, app, "Format Shape…", "view.formatShapePane", json!({"value": true}));
     }
+    if crate::widgets::enabled(app, "shape.addText") {
+        item(ui, app, "Add Text", "shape.addText", json!({}));
+    }
     if object {
+        item(ui, app, "Delete", "object.delete", json!({}));
         crate::ribbon_keys::sub_menu(ui, tl!("Wrap Text"), |ui| crate::ribbon::wrap_text_items(ui, app));
         if let Some(lines) = crate::drag_readout::menu_lines(app) {
             ui.separator();
@@ -4111,6 +4280,10 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             item(ui, app, "Insert Caption…", "references.caption", json!({}));
         }
         item(ui, app, "Text Direction", "table.textDirection", json!({}));
+        let sel = &app.session.sel.focus;
+        let repeats =
+            sel.path.cell().and_then(|(tp, _, _)| app.session.doc.table(sel.story, &tp)).is_some_and(|t| t.props.continued_caption.is_some());
+        crate::ribbon::mi_check(ui, app, "Repeat Caption on Next Page", repeats, "table.continuedCaption", json!({}));
         item(ui, app, "Table Properties…", "table.properties", json!({}));
     }
 }
@@ -4635,6 +4808,32 @@ mod tests {
 
     /// Issue #123: zoomed out, pages sit side by side in rows when the width allows; at 100% a
     /// letter page in an ordinary window stays one per row.
+    /// Issue #123: zoomed out, pages sit side by side in rows when the width allows; at 100% a
+    /// letter page in an ordinary window stays one per row.
+    /// the cover alone on the right, then facing spreads 2–3, 4–5; a lone last page on the left.
+    #[test]
+    fn book_pages_put_the_cover_alone_on_the_right() {
+        let p = (612.0, 792.0);
+        let scale = 0.25;
+        let (rects, size) = place_book_pages(&[p, p, p, p], 0.0, scale, vec2(1000.0, 600.0));
+        assert_eq!(rects.len(), 4);
+        let mid = size.x / 2.0;
+        assert!(rects[0].left() > mid, "cover in the right-hand slot: {rects:?}");
+        assert!((rects[0].left() - rects[2].left()).abs() < 1e-3, "cover above the right-hand pages");
+        assert!(rects[1].right() < mid && rects[2].left() > mid, "pages 2 and 3 face each other");
+        assert_eq!(rects[1].top(), rects[2].top());
+        assert!(rects[1].top() > rects[0].bottom());
+        assert!((rects[3].left() - rects[1].left()).abs() < 1e-3, "lone page 4 is a left-hand page");
+        let (one, _) = place_book_pages(&[p], 0.0, scale, vec2(1000.0, 600.0));
+        assert_eq!(one.len(), 1);
+        assert!(one[0].left() > 500.0);
+        assert_eq!(place_book_pages(&[], 0.0, scale, vec2(1000.0, 600.0)).0.len(), 0);
+        for scale in [f32::NAN, 0.0, -1.0, 1e9] {
+            let (rects, size) = place_book_pages(&[(f32::NAN, f32::INFINITY), (-1.0, 0.0), (1e30, 1e30)], f32::NAN, scale, vec2(f32::NAN, -1.0));
+            assert!(size.is_finite() && rects.iter().all(|r| r.min.is_finite() && r.max.is_finite()), "{scale}");
+        }
+    }
+
     #[test]
     fn pages_flow_into_rows_when_they_fit() {
         let letter = 612.0 * PX_PER_PT;

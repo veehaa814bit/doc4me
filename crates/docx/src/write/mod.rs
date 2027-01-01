@@ -182,10 +182,12 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         doc
     };
     let with_fit;
-    let doc = if doc.fit_state.is_some() || doc.has_radio_controls() {
+    let doc = if doc.fit_state.is_some() || doc.has_radio_controls() || crate::turn::any(doc) || crate::continued::any(doc) {
         let mut d = doc.clone();
         crate::fit::put(&mut d)?;
         crate::radio::put(&mut d)?;
+        crate::turn::put(&mut d)?;
+        crate::continued::put(&mut d)?;
         with_fit = d;
         &with_fit
     } else {
@@ -310,9 +312,21 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         w.open(tag, &ns_refs);
         let blocks: Blocks = doc.parts.get(&id).map(|p| p.blocks.clone()).unwrap_or_default();
         wr.pending_watermark = match &doc.settings.watermark {
-            Some(wm) if !footer => watermark::run(wm, done, watermark_only == Some(id), &doc.last_section),
+            Some(wm) if !footer => match &wm.picture {
+                None => watermark::run(wm, done, watermark_only == Some(id), &doc.last_section),
+                // The picture's file, related from this header.
+                Some(pic) => wr.media_files.get(&pic.media).filter(|_| doc.media.contains_key(&pic.media)).cloned().map(|file| {
+                    let rid = prels.add(rt::IMAGE, &format!("media/{file}"), false);
+                    wr.used_media.insert(pic.media.clone());
+                    watermark::picture_run(pic, &rid, done, watermark_only == Some(id), &doc.last_section)
+                }),
+            },
             _ => None,
         };
+        if !footer && let Some(m) = doc.settings.official_marks.as_ref().filter(|m| !m.is_empty()) {
+            let runs = watermark::official_runs(m, done, watermark_only == Some(id));
+            wr.pending_watermark = Some(wr.pending_watermark.take().unwrap_or_default() + &runs);
+        }
         wr.blocks(&mut w, &blocks, &mut prels, false, 0);
         // A header without a paragraph of its own.
         if let Some(run) = wr.pending_watermark.take() {

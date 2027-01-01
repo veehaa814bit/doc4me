@@ -4736,3 +4736,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Cyfrinachedd a brys
+	Words Containing Find What	Geiriau sy'n cynnwys y testun chwilio
+	QR Code	QR Code
+	External letter	Llythyr allanol
+	This text is too long for a QR code	Mae'r testun hwn yn rhy hir ar gyfer cod QR
+	This QR code may be hard to scan	Gall y cod QR hwn fod yn anodd ei sganio
+	Align Selected Objects	Alinio'r gwrthrychau a ddewiswyd
+	Book Pages	Tudalennau llyfr
+	Distribute Horizontally	Dosbarthu'n llorweddol
+	Distribute Vertically	Dosbarthu'n fertigol
+	Horizontal Ruler	Pren mesur llorweddol
+	Remove Caption	Tynnu'r capsiwn
+	Rotate This Page	Cylchdroi'r dudalen hon
+	Update Caption Numbers	Diweddaru rhifau capsiynau
+	Update Page Numbers Only	Diweddaru rhifau tudalen yn unig
+	Vertical Ruler	Pren mesur fertigol
+	Repeat Caption on Next Page	Ailadrodd y capsiwn ar y dudalen nesaf
+	Thai vowel or tone mark typed over another replaces it	Mae llafariad neu farc tôn Thai a deipir dros un arall yn ei ddisodli
+	Flowchart	Siart llif
+	Vertical Bullet List	Rhestr fwled fertigol
+	Basic Chevron Process	Proses siefron sylfaenol
+	Organization Chart	Siart sefydliad
+	Basic Timeline	Llinell amser sylfaenol
+	Basic Target	Targed sylfaenol
+	Funnel	Twndis
+	Gear	Gêr
+	Vertical Process	Proses fertigol
+	Inverted Pyramid	Pyramid wrthdro
+	Horizontal Hierarchy	Hierarchaeth lorweddol
+	Linear Venn	Venn llinol
+	Pin to Top	Pinio i'r brig
+	Unpin	Dad-binio
+	Pinned Fonts	Ffontiau wedi'u pinio
+	Insert Alignment Tab	Mewnosod tab aliniad
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Gludo i bob cell a ddewiswyd
+	Open each file in one window only	Agor pob ffeil mewn un ffenestr yn unig
+	Show comments as markers when the page and the comments don't fit side by side	Dangos sylwadau fel marcwyr pan nad yw'r dudalen a'r sylwadau yn ffitio ochr yn ochr

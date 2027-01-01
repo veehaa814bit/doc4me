@@ -33,6 +33,11 @@ pub struct Fragment {
     /// into another document keeps who changed it ([`Document::adopt_revisions`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub revisions: BTreeMap<u32, crate::Revision>,
+    /// The comments anchored in it with their replies, by the source document's comment id (their
+    /// text is in [`Fragment::parts`]). Pasting gives them ids of their own; comments that were cut
+    /// with their text move.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub comments: BTreeMap<u32, crate::Comment>,
     /// The open document it was copied from, as the program numbers them: 0 for a file, unknown
     /// when `None`. Radio groups pasted into another document become groups of their own.
     #[serde(skip)]
@@ -235,7 +240,7 @@ const MAX_PASTED_BOXES: usize = 4096;
 const MAX_PASTED_BOX_BYTES: usize = 32 << 20;
 
 /// What a paste may still spend on text box stories.
-struct BoxBudget {
+pub(crate) struct BoxBudget {
     stories: usize,
     bytes: usize,
     /// The source stories being copied, innermost last: a box inside one of them showing it
@@ -1134,7 +1139,10 @@ impl Document {
             .collect();
         let styles = if self.styles.has_changes() { Arc::new(self.styles.without_changes()) } else { self.styles.clone() };
         let numbering = Some(self.numbering.clone());
-        self.with_link_marks(Fragment { blocks, parts, media, passthrough, styles: Some(styles), numbering, revisions, ..Default::default() })
+        let mut f =
+            self.with_link_marks(Fragment { blocks, parts, media, passthrough, styles: Some(styles), numbering, revisions, ..Default::default() });
+        f.comments = self.copied_comments(&f.blocks, &mut f.parts);
+        f
     }
 
     /// `f`, built from this document's stories, with its boxes and the boxes they link to marked,
@@ -1491,7 +1499,14 @@ impl Document {
 
     /// Give copied boxes and notes independent stories. Captured fragments never fall back to
     /// an unrelated story with the same id in the destination.
-    fn adopt_parts(&mut self, blocks: &mut [Block], parts: &BTreeMap<u32, Part>, fallback: bool, depth: usize, budget: &mut BoxBudget) -> Result<()> {
+    pub(crate) fn adopt_parts(
+        &mut self,
+        blocks: &mut [Block],
+        parts: &BTreeMap<u32, Part>,
+        fallback: bool,
+        depth: usize,
+        budget: &mut BoxBudget,
+    ) -> Result<()> {
         let mut any = false;
         for b in blocks.iter() {
             each_para(b, 0, &mut |p| any |= referenced_parts(p).next().is_some());
@@ -1636,7 +1651,7 @@ impl Document {
 
     /// Insert a fragment at `pos`; returns the position after the pasted content.
     pub fn insert_fragment(&mut self, pos: &Pos, frag: &Fragment) -> Result<Pos> {
-        self.insert_fragment_inner(pos, frag, false)
+        self.insert_fragment_inner(pos, frag, false, &mut None)
     }
 
     /// [`Document::insert_fragment`] for a fragment cut or copied from this document: a text box
@@ -1644,10 +1659,19 @@ impl Document {
     /// dropped yet) keeps its link (Create Link) to a box still here, as Word keeps the chain. A
     /// copied box still stands alone.
     pub fn insert_fragment_linked(&mut self, pos: &Pos, frag: &Fragment) -> Result<Pos> {
-        self.insert_fragment_inner(pos, frag, true)
+        self.insert_fragment_inner(pos, frag, true, &mut None)
     }
 
-    fn insert_fragment_inner(&mut self, pos: &Pos, frag: &Fragment, same_doc: bool) -> Result<Pos> {
+    /// [`Document::insert_fragment`], or [`Document::insert_fragment_linked`] with `same_doc`, and
+    /// the formatting of the fragment's first paragraph as this document has it: its list and
+    /// style may have another number and name here.
+    pub fn insert_fragment_first(&mut self, pos: &Pos, frag: &Fragment, same_doc: bool) -> Result<(Pos, Option<crate::ParaProps>)> {
+        let mut first = None;
+        let end = self.insert_fragment_inner(pos, frag, same_doc, &mut first)?;
+        Ok((end, first))
+    }
+
+    fn insert_fragment_inner(&mut self, pos: &Pos, frag: &Fragment, same_doc: bool, first_props: &mut Option<crate::ParaProps>) -> Result<Pos> {
         // Tables that would nest deeper than the limit here become their paragraphs.
         let room = MAX_TABLE_DEPTH.saturating_sub(pos.path.depth());
         let mut blocks = Vec::with_capacity(frag.blocks.len());
@@ -1668,6 +1692,7 @@ impl Document {
         let table_para = self.table_style_para(pos);
         let dest_shading = self.para_at(pos).and_then(|p| self.styles.resolve_para_in(&p.props, table_para.as_ref()).shading);
         self.bring_in(&mut blocks, frag, pos.story, same_doc)?;
+        *first_props = blocks.first().and_then(|b| b.as_para()).map(|p| p.props.clone());
         // A table pasted at a paragraph's start stands before it. Splitting at offset zero
         // would leave a new blank paragraph above the table (also in an empty document).
         if pos.off == 0
@@ -1816,13 +1841,18 @@ impl Document {
     fn bring_in(&mut self, blocks: &mut [Block], frag: &Fragment, story: crate::StoryRef, same_doc: bool) -> Result<()> {
         // Pasted text boxes get stories of their own (never shared with the copy's source).
         let mut budget = BoxBudget::new();
-        let resources = (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone());
-        let parts = crate::clipboard::adopt(self, blocks, frag)?;
+        let resources =
+            (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone(), self.comments.clone());
+        let mut parts = crate::clipboard::adopt(self, blocks, frag)?;
         if !frag.link_in.is_empty() || parts.values().chain(self.parts.values()).any(|p| p.kind == PartKind::TextBox && p.body.next.is_some()) {
             budget.links = Some(KeptLinks::new(self, frag, story, same_doc));
         }
-        if let Err(e) = self.adopt_parts(blocks, &parts, frag.styles.is_none(), 0, &mut budget) {
-            (self.media, self.passthrough, self.styles, self.numbering, self.parts) = resources;
+        // Its comments too, unless they were cut from here with their text.
+        let adopted = self
+            .adopt_comments(blocks, &mut parts, frag, &mut budget)
+            .and_then(|()| self.adopt_parts(blocks, &parts, frag.styles.is_none(), 0, &mut budget));
+        if let Err(e) = adopted {
+            (self.media, self.passthrough, self.styles, self.numbering, self.parts, self.comments) = resources;
             return Err(e);
         }
         if let Some(links) = budget.links.take() {

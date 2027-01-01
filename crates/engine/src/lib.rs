@@ -23,12 +23,15 @@ pub mod math_gallery;
 pub mod model3d;
 pub mod normal_template;
 pub mod print;
+pub mod qr;
 pub mod recovery;
 pub mod ribbon;
 pub mod sample;
 mod session;
 pub mod speech;
 pub mod strict;
+pub mod thai_find;
+pub mod thai_marks;
 
 use std::collections::HashMap;
 
@@ -262,6 +265,8 @@ mod tests_fonts;
 mod tests_forms;
 #[cfg(test)]
 mod tests_frames;
+#[cfg(test)]
+mod tests_khiankrub;
 #[cfg(test)]
 mod tests_page_number_formats;
 #[cfg(test)]

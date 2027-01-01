@@ -27,6 +27,13 @@ pub struct FindExtra {
     pub ignore_space: bool,
     /// Sounds like (Japanese).
     pub fuzzy: bool,
+    /// Whole words by the Thai dictionary.
+    pub thai_words: bool,
+    /// Words whose inside isn't matched, as typed: separated by commas or spaces.
+    pub except: String,
+    /// The document's words Find what is part of, to pick exceptions from.
+    #[serde(skip)]
+    pub containing: Option<Vec<(String, u64)>>,
     /// The search options are shown.
     pub more: bool,
     /// Special ▾ inserts into Replace with (it last had the focus), not Find what.
@@ -258,8 +265,7 @@ pub enum Dialog {
         percent: f32,
     },
     Watermark {
-        text: String,
-        diagonal: bool,
+        form: Box<crate::dialogs_watermark::WatermarkForm>,
     },
     /// Home › Font › Phonetic Guide: ruby text over the selected text (`format.phonetic`).
     Phonetic {
@@ -575,6 +581,8 @@ pub struct TableForm {
     pub row_exact: bool,
     pub allow_break: bool,
     pub header_row: bool,
+    /// Every paragraph of the table keeps with the next one.
+    pub keep_with_next: bool,
     pub column_width: f32,
     pub cell_width_on: bool,
     pub cell_width: f32,
@@ -632,6 +640,7 @@ impl TableForm {
             row_exact: row.height_rule == HeightRule::Exact,
             allow_break: whole("allowBreak") && !row.cant_split,
             header_row: whole("headerRow") && row.header,
+            keep_with_next: doc4me_engine::cmd::table::keeps_with_next(t),
             column_width: fin(t.grid.get(t.grid_col(r, c)).copied().unwrap_or(72.0)) / k,
             cell_width_on: whole("cellWidth") && cell.width.is_some(),
             cell_width: fin(cell.width.unwrap_or(72.0)) / k,
@@ -677,6 +686,9 @@ impl TableForm {
         }
         if settled("headerRow") || self.header_row != basis.header_row {
             v.insert("headerRow".into(), json!(self.header_row));
+        }
+        if self.keep_with_next != basis.keep_with_next {
+            v.insert("keepWithNext".into(), json!(self.keep_with_next));
         }
         if moved(self.column_width, basis.column_width) {
             v.insert("columnWidth".into(), json!(self.column_width * k));
@@ -752,6 +764,42 @@ pub(crate) fn current_table_style(app: &WordApp) -> Option<String> {
 }
 
 /// A colour menu: a swatch with the colour grid and No Color. `value` is hex, empty for none.
+/// Find and Replace's exception words: typed, or picked from the document's words that Find what
+/// is part of.
+fn exception_words(app: &mut WordApp, ui: &mut Ui, query: &str, match_case: bool, extra: &mut FindExtra) {
+    ui.horizontal(|ui| {
+        let label = ui.label(tl!("Exceptions (optional)"));
+        ui.add(crate::widgets::text_line(&mut extra.except).desired_width(200.0)).labelled_by(label.id);
+        if ui.add_enabled(!query.trim().is_empty(), egui::Button::new(tl!("Suggestions"))).clicked() {
+            let r = app.run("edit.containingWords", json!({"text": query, "matchCase": match_case})).unwrap_or_default();
+            let words = r["words"].as_array().cloned().unwrap_or_default();
+            extra.containing = Some(words.iter().filter_map(|w| Some((w["word"].as_str()?.to_string(), w["count"].as_u64()?))).collect());
+        }
+    });
+    let Some(words) = &extra.containing else { return };
+    if words.is_empty() {
+        ui.label(egui::RichText::new(tl!("No matches")).small().weak());
+        return;
+    }
+    let mut chosen = doc4me_engine::thai_find::parse_list(&extra.except);
+    let mut changed = false;
+    egui::ScrollArea::vertical().id_salt("containing_words").max_height(90.0).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.set_max_width(340.0);
+            for (w, n) in words {
+                let mut on = chosen.contains(w);
+                if ui.checkbox(&mut on, format!("{w} ({n})")).changed() {
+                    changed = true;
+                    if on { chosen.push(w.clone()) } else { chosen.retain(|c| c != w) }
+                }
+            }
+        });
+    });
+    if changed {
+        extra.except = chosen.join(", ");
+    }
+}
+
 pub(crate) fn color_menu(ui: &mut Ui, name: &str, theme: &[doc4me_doc::Rgb], value: &mut String) {
     color_field(ui, name, theme, value, "No Color", "");
 }
@@ -1085,13 +1133,18 @@ impl Dialog {
                     ignore_punct: app.session.find.ignore_punct,
                     ignore_space: app.session.find.ignore_space,
                     fuzzy: app.session.find.fuzzy.on,
+                    thai_words: app.session.find.thai_words,
+                    except: app.session.find.except.join(", "),
+                    containing: None,
                     more: name == "fuzzyOptions"
                         || app.session.find.fuzzy.on
                         || app.session.find.wildcards
                         || app.session.find.match_prefix
                         || app.session.find.match_suffix
                         || app.session.find.ignore_punct
-                        || app.session.find.ignore_space,
+                        || app.session.find.ignore_space
+                        || app.session.find.thai_words
+                        || !app.session.find.except.is_empty(),
                     to_replace: false,
                     focus: true,
                 },
@@ -1109,7 +1162,7 @@ impl Dialog {
             "link" => Dialog::Link { form: Box::new(crate::dialogs_link::LinkForm::read(app)) },
             "wordCount" => Dialog::WordCount { stats: app.session.run("review.wordCount", &json!({})).unwrap_or_default() },
             "zoom" => Dialog::Zoom { percent: (app.session.view.zoom * 100.0).round() },
-            "watermark" => Dialog::Watermark { text: "CONFIDENTIAL".into(), diagonal: true },
+            "watermark" => Dialog::Watermark { form: Box::new(crate::dialogs_watermark::WatermarkForm::new(app)) },
             "phonetic" => {
                 let v = doc4me_engine::cmd::phonetic::state(&app.session);
                 let f = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -2429,6 +2482,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         }
                     });
                 }
+                ui.add_enabled(plain && !*regex, egui::Checkbox::new(&mut extra.thai_words, format!("{} ({})", tl!("Whole words"), tl!("Thai"))));
+                exception_words(app, ui, query, *match_case, extra);
                 ui.horizontal(|ui| {
                     ui.checkbox(regex, tl!("Regular expressions"));
                     if let Some(code) = special_menu(ui, extra) {
@@ -2448,6 +2503,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 "ignorePunct": extra.ignore_punct,
                 "ignoreSpace": extra.ignore_space,
                 "fuzzy": extra.fuzzy,
+                "thaiWords": extra.thai_words && plain && !*regex,
+                "except": extra.except,
             });
             if !*replace_mode {
                 ui.horizontal(|ui| {
@@ -2471,7 +2528,17 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 if *replace_mode {
                     if ui.button(tl!("Replace All")).clicked() {
                         match app.run("edit.replaceAll", opts.clone()) {
-                            Ok(r) => *message = crate::i18n::fmt(tl!("All done. We made {n} replacements."), &[("n", &r["replaced"].to_string())]),
+                            Ok(r) => {
+                                let n = r["replaced"].to_string();
+                                *message = match r["skipped"].as_u64().unwrap_or(0) {
+                                    0 => crate::i18n::fmt(tl!("All done. We made {n} replacements."), &[("n", &n)]),
+                                    k => format!(
+                                        "{} {}: {k}",
+                                        crate::i18n::fmt(tl!("All done. We made {n} replacements."), &[("n", &n)]),
+                                        tl!("Exceptions (optional)")
+                                    ),
+                                }
+                            }
                             Err(e) => *message = e,
                         }
                     }
@@ -2644,21 +2711,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel
         }
-        Dialog::Watermark { text, diagonal } => {
-            ui.horizontal(|ui| {
-                ui.label(tl!("Text:"));
-                ui.add(crate::widgets::text_line(text));
-            });
-            ui.horizontal(|ui| {
-                ui.radio_value(diagonal, true, tl!("Diagonal"));
-                ui.radio_value(diagonal, false, tl!("Horizontal"));
-            });
-            let (ok, cancel) = buttons(ui, tl!("OK"));
-            if ok {
-                let _ = app.run("design.watermark", json!({"text": text, "diagonal": *diagonal}));
-            }
-            ok || cancel
-        }
+        Dialog::Watermark { form } => crate::dialogs_watermark::body(app, ui, form),
         Dialog::Phonetic { base, ruby, align, size, offset, existing } => {
             // Base and ruby text are usually Chinese or Japanese: fonts for them load from the next frame.
             app.want_system_cjk = true;
@@ -3513,6 +3566,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         });
         ui.end_row();
     });
+    ui.checkbox(&mut f.keep_with_next, tl!("Keep with next"));
     heading(ui, "Row");
     crate::rtl::Grid::new("tp_row").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         part_check(ui, &mut f.mixed, "rowHeight", &mut f.row_height_on, tl!("Specify height:"));

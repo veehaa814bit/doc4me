@@ -476,6 +476,22 @@ fn picture(app: &mut WordApp, ui: &mut Ui) {
                     }
                 },
             );
+            // Any other percentage.
+            if let Some(shown) = doc4me_engine::cmd::objects::picture_transparency(&app.session) {
+                let mut value = shown;
+                let field = ui.add(
+                    egui::DragValue::new(&mut value)
+                        .range(0.0..=100.0)
+                        .clamp_existing_to_range(false)
+                        .update_while_editing(false)
+                        .max_decimals(0)
+                        .suffix("%"),
+                );
+                crate::widgets::name_field(&field, tl!("Transparency"));
+                if crate::widgets::scrubbed(app, &field, value != shown) {
+                    let _ = app.run("picture.transparency", json!({"percent": value}));
+                }
+            }
         });
         row(ui, |ui| {
             crate::widgets::menu_button(

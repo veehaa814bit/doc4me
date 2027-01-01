@@ -18,6 +18,8 @@ doc4me-fonts = { workspace = true }
 doc4me-ui-egui = { workspace = true }
 # The control key file's location (shared with the MCP bridge).
 doc4me-control-key = { workspace = true }
+# A file opens in one window only, when the user wants that.
+doc4me-open-files = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11", "links"] }
 egui = { workspace = true }
 serde_json = { workspace = true }

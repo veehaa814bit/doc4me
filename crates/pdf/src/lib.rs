@@ -34,6 +34,7 @@ use std::sync::Arc;
 use doc4me_doc::graphic::GraphicKind;
 use doc4me_doc::para::{InlineObject, ShapeKind};
 use doc4me_doc::picfx::PicFx;
+use doc4me_doc::preset::Form;
 use doc4me_doc::section::NumFormat;
 use doc4me_doc::{Document, Path as DocPath, Rgb, StoryRef};
 use doc4me_fonts::FaceRef;
@@ -767,7 +768,7 @@ fn shape_effects(
     s: &mut Surface,
     kind: ShapeKind,
     rect: &Rect,
-    corner: Option<u32>,
+    form: Form<'_>,
     fx: &doc4me_doc::effects::ShapeEffects,
     filled: bool,
     stroked: bool,
@@ -777,13 +778,13 @@ fn shape_effects(
     let silhouette = |s: &mut Surface, c: Rgb, a: f32, g: f32, dx: f32, dy: f32| {
         if filled {
             let grow = g + if stroked { sw / 2.0 } else { 0.0 };
-            if let Some(p) = shape_path(kind, &grown(rect, grow, dx, dy), corner) {
+            if let Some(p) = shape_path(kind, &grown(rect, grow, dx, dy), form) {
                 s.set_stroke(None);
                 s.set_fill(Some(fill(c, a)));
                 s.draw_path(&p);
             }
         } else if sw + 2.0 * g > 0.05
-            && let Some(p) = shape_path(kind, &grown(rect, 0.0, dx, dy), corner)
+            && let Some(p) = shape_path(kind, &grown(rect, 0.0, dx, dy), form)
         {
             s.set_fill(None);
             s.set_stroke(Some(Stroke { paint: rgb::Color::new(c.0, c.1, c.2).into(), width: sw + 2.0 * g, opacity: norm(a), ..Default::default() }));
@@ -805,9 +806,45 @@ fn shape_effects(
     s.set_stroke(None);
 }
 
+/// A standard shape face by face, as the raster renderer draws it: its fills, each with the
+/// shading the standard gives it, and the outlines over them.
+fn draw_preset(
+    s: &mut Surface,
+    id: doc4me_doc::preset::PresetId,
+    r: &Rect,
+    fill_with: Option<Paint>,
+    stroke: Option<Stroke>,
+    look: &doc4me_layout::display::ShapeLook,
+) {
+    for face in id.faces(f64::from(r.w), f64::from(r.h), &look.adjust) {
+        let mut pb = PathBuilder::new();
+        append_path(&mut pb, &(kurbo::Affine::translate((f64::from(r.x), f64::from(r.y))) * face.path));
+        let Some(p) = pb.finish() else { continue };
+        let rule = if face.even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
+        if let (Some(paint), true) = (&fill_with, face.fill) {
+            s.set_stroke(None);
+            s.set_fill(Some(Fill { rule, ..paint_fill(paint) }));
+            s.draw_path(&p);
+            if face.shade != 0.0 {
+                let over = if face.shade > 0.0 { Rgb::WHITE } else { Rgb::BLACK };
+                s.set_fill(Some(Fill { rule, ..fill(over, face.shade.abs() * look.fill_alpha) }));
+                s.draw_path(&p);
+            }
+        }
+        if let (Some(st), true) = (&stroke, face.stroke) {
+            s.set_fill(None);
+            s.set_stroke(Some(st.clone()));
+            s.draw_path(&p);
+        }
+    }
+    s.set_fill(None);
+    s.set_stroke(None);
+}
+
 /// Outline of a basic shape in a rectangle (same geometry as the raster renderer).
 /// A line or connector may be flat (zero width or height: horizontal or vertical), not both.
-fn shape_path(kind: ShapeKind, r: &Rect, corner: Option<u32>) -> Option<Path> {
+fn shape_path(kind: ShapeKind, r: &Rect, form: Form<'_>) -> Option<Path> {
+    let corner = form.corner;
     let flat_ok = kind.is_open() && r.w.max(r.h) > 0.0 && r.w.min(r.h) >= 0.0;
     if !(ok(r.x) && ok(r.y) && ok(r.w) && ok(r.h)) || !(flat_ok || r.w > 0.0 && r.h > 0.0) {
         return None;
@@ -894,6 +931,13 @@ fn shape_path(kind: ShapeKind, r: &Rect, corner: Option<u32>) -> Option<Path> {
             pb.cubic_to(cx + w * 0.1, y0 + h * 0.75, x1, y0 + h * 0.6, x1, y0 + h * 0.3);
             pb.cubic_to(x1, y0, cx, y0, cx, y0 + h * 0.3);
             pb.close();
+        }
+        ShapeKind::Preset(id) => {
+            let faces = id.faces(f64::from(r.w), f64::from(r.h), form.adjust);
+            let filled = faces.iter().any(|f| f.fill);
+            for f in faces.into_iter().filter(|f| f.fill || !filled) {
+                append_path(&mut pb, &(kurbo::Affine::translate((f64::from(x0), f64::from(y0))) * f.path));
+            }
         }
         // The outer rectangle, and the hole wound the other way: a hole under either fill rule.
         ShapeKind::Frame => {
@@ -1209,11 +1253,18 @@ impl Exporter<'_> {
         if let Some(pic) = self.doc.settings.page_picture.clone() {
             self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.page_picture(s, &pic, w, h));
         }
+        if let Some(marks) = self.doc.settings.official_marks.clone() {
+            let body = page.body;
+            self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.official_marks(s, &marks, h, body));
+        }
         if let Some(wm) = self.doc.settings.watermark.clone()
-            && !wm.text.trim().is_empty()
+            && wm.is_visible()
         {
             let area = page.body;
-            self.tagged(s, Role::Artifact(ArtifactType::Watermark), None, |me, s| me.watermark(s, &wm, w, h, area));
+            self.tagged(s, Role::Artifact(ArtifactType::Watermark), None, |me, s| match &wm.picture {
+                Some(pic) => me.watermark_picture(s, pic, area),
+                None => me.watermark(s, &wm, w, h, area),
+            });
         }
         let dopts = DisplayOptions {
             marks: false,
@@ -1424,18 +1475,19 @@ impl Exporter<'_> {
                 s.set_stroke(None);
             }
             Draw::Shape { rect, kind, fill: f, stroke, stroke_width, effects, corner, look } => {
-                let Some(p) = shape_path(*kind, rect, *corner) else { return };
+                let form = look.form(*corner);
+                let Some(p) = shape_path(*kind, rect, form) else { return };
                 let can_fill = *kind != ShapeKind::Line;
                 let fx = effects.sanitized();
                 if !fx.is_empty() && (f.is_some() && can_fill || stroke.is_some()) {
-                    shape_effects(s, *kind, rect, *corner, &fx, f.is_some() && can_fill, stroke.is_some(), *stroke_width);
+                    shape_effects(s, *kind, rect, form, &fx, f.is_some() && can_fill, stroke.is_some(), *stroke_width);
                 }
                 // Soft edges: the fill fades out toward the outline (which fades with it).
                 if let (Some(rad), Some(c), true) = (fx.soft_edge, f, can_fill) {
                     let rad = rad.min(rect.w.min(rect.h) / 2.0).max(0.0);
                     s.set_stroke(None);
                     for (g, paint) in look.fill_paint(*c).soft_bands(rad) {
-                        if let Some(p) = shape_path(*kind, &grown(rect, g, 0.0, 0.0), *corner) {
+                        if let Some(p) = shape_path(*kind, &grown(rect, g, 0.0, 0.0), form) {
                             s.set_fill(Some(paint_fill(&paint)));
                             s.draw_path(&p);
                         }
@@ -1443,16 +1495,23 @@ impl Exporter<'_> {
                     s.set_fill(None);
                     return;
                 }
+                let outline = |c: Rgb| {
+                    let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
+                    Stroke {
+                        paint: rgb::Color::new(c.0, c.1, c.2).into(),
+                        width,
+                        opacity: norm(look.stroke_alpha),
+                        dash: dash_of(look, width),
+                        line_cap: cap_of(look),
+                        ..Default::default()
+                    }
+                };
+                if let ShapeKind::Preset(id) = kind {
+                    draw_preset(s, *id, rect, f.map(|c| look.fill_paint(c)), stroke.map(outline), look);
+                    return;
+                }
                 s.set_fill(f.filter(|_| can_fill).map(|c| paint_fill(&look.fill_paint(c))));
-                let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
-                s.set_stroke(stroke.map(|c| Stroke {
-                    paint: rgb::Color::new(c.0, c.1, c.2).into(),
-                    width,
-                    opacity: norm(look.stroke_alpha),
-                    dash: dash_of(look, width),
-                    line_cap: cap_of(look),
-                    ..Default::default()
-                }));
+                s.set_stroke(stroke.map(outline));
                 if f.is_some() && can_fill || stroke.is_some() {
                     s.draw_path(&p);
                 }
@@ -2095,9 +2154,103 @@ impl Exporter<'_> {
         Some(o)
     }
 
+    /// A picture watermark, centred in the text area `body` at its watermark size, pale when
+    /// washed out.
+    fn watermark_picture(&mut self, s: &mut Surface, pic: &doc4me_doc::WatermarkPicture, body: Rect) {
+        if !self.doc.media.contains_key(&pic.media) {
+            return;
+        }
+        let (w, h) = pic.size_in(body.w, body.h);
+        let (cx, cy) = (body.x + body.w / 2.0, body.y + body.h / 2.0);
+        if !(cx.is_finite() && cy.is_finite()) {
+            return;
+        }
+        self.picture(s, &Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), &pic.media, &[0.0; 4], pic.alpha(), PicFx::default());
+    }
+
+    /// One shaped line of `text` in `face` at `size`, its baseline origin placed by `at`: as
+    /// text when the font embeds, as outlines otherwise. `outline` also strokes the glyphs in
+    /// that colour (bold drawn from a regular face).
+    #[allow(clippy::too_many_arguments)]
+    fn text_line(
+        &mut self,
+        s: &mut Surface,
+        face: &doc4me_fonts::FaceRef,
+        shaped: &[doc4me_fonts::ShapedGlyph],
+        text: &str,
+        size: f32,
+        at: Transform,
+        paint: Fill,
+        outline: Option<(Rgb, f32)>,
+    ) {
+        let upem = face.upem.max(1.0) as f32;
+        let font = self.font(face, false);
+        if font.is_none() && !self.outlined.contains(&face.id()) {
+            return;
+        }
+        let ends = cluster_ends(&shaped.iter().map(|g| g.cluster).collect::<Vec<_>>(), text.len());
+        let glyphs: Vec<KrillaGlyph> = shaped
+            .iter()
+            .enumerate()
+            .map(|(i, g)| {
+                let end = ends.get(i).copied().unwrap_or(text.len());
+                let start = g.cluster.min(end);
+                KrillaGlyph::new(
+                    glyph_id(g.gid),
+                    g.x_advance as f32 / upem,
+                    g.x_offset as f32 / upem,
+                    g.y_offset as f32 / upem,
+                    0.0,
+                    start..end,
+                    None,
+                )
+            })
+            .collect();
+        s.push_transform(&at);
+        s.set_stroke(outline.map(|(c, w)| Stroke { paint: rgb::Color::new(c.0, c.1, c.2).into(), width: w, ..Default::default() }));
+        s.set_fill(Some(paint));
+        match font {
+            Some(font) => {
+                s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, text, size, false);
+            }
+            None => {
+                let k = size / upem;
+                let mut x = 0.0;
+                let mut pen = Vec::with_capacity(shaped.len());
+                for g in shaped {
+                    pen.push((g.gid, x + g.x_offset as f32 * k, -(g.y_offset as f32) * k));
+                    x += g.x_advance as f32 * k;
+                }
+                if let Some(path) = glyph_outlines(face, size, &pen) {
+                    s.draw_path(&path);
+                }
+            }
+        }
+        s.set_stroke(None);
+        s.set_fill(None);
+        s.pop();
+    }
+
+    /// The secrecy and urgency stamps, as the screen draws them.
+    fn official_marks(&mut self, s: &mut Surface, marks: &doc4me_doc::OfficialMarks, page_h: f32, body: Rect) {
+        use doc4me_doc::OfficialMarks;
+        for (text, place) in marks.marks() {
+            let text: String = text.chars().take(40).collect();
+            let face = doc4me_fonts::word::resolve_weight_for_text(OfficialMarks::FONT, &text, true).face;
+            let shaped = doc4me_fonts::shape(&face, &text, &[], |c| c);
+            let size = OfficialMarks::SIZE;
+            let width = shaped.iter().map(|g| g.x_advance as f32).sum::<f32>() * size / face.upem.max(1.0) as f32;
+            if !width.is_finite() || width <= 0.0 {
+                continue;
+            }
+            let (x, y) = OfficialMarks::origin(place, width, page_h.min(2000.0), (body.x, body.y, body.w, body.h));
+            let outline = (face.weight < 600.0).then_some((OfficialMarks::COLOR, size * 0.03));
+            self.text_line(s, &face, &shaped, &text, size, Transform::from_translate(x, y), fill(OfficialMarks::COLOR, 1.0), outline);
+        }
+    }
+
     /// The watermark text stretched over its box: its advance across the box's width, its em down
-    /// the box's height with the em's foot (the font's descent below the baseline) on the box's
-    /// bottom; the box centred on the margins (`area`, else the page) and, when diagonal, turned
+    /// the box's height ([`stretched_baseline`](doc4me_fonts::word::stretched_baseline)); the box centred on the margins (`area`, else the page) and, when diagonal, turned
     /// 45° counterclockwise.
     fn watermark(&mut self, s: &mut Surface, wm: &doc4me_doc::Watermark, w: f32, h: f32, area: Rect) {
         let r = doc4me_fonts::word::resolve_for_text(&wm.font, &wm.text);
@@ -2112,10 +2265,10 @@ impl Exporter<'_> {
         let [bw, bh] = wm.frame(w, h);
         let size = bh.min(2000.0);
         let stretch = bw / (raw_w * size);
-        let descent = (doc4me_fonts::word::line_metrics(&face).1 / face.upem.max(1.0)) as f32;
+        let foot = doc4me_fonts::word::stretched_baseline(&face, &shaped) as f32;
         let angle = if wm.diagonal { -std::f32::consts::FRAC_PI_4 } else { 0.0 };
         let (c, sn) = (angle.cos(), angle.sin());
-        let (dx, dy) = (-bw / 2.0, bh / 2.0 - descent.clamp(0.0, 1.0) * bh);
+        let (dx, dy) = (-bw / 2.0, bh / 2.0 - foot * bh);
         let (cx, cy) = if area.w > 0.0 && area.h > 0.0 { (area.x + area.w / 2.0, area.y + area.h / 2.0) } else { (w / 2.0, h.min(2000.0) / 2.0) };
         let font = self.font(&face, false);
         if font.is_none() && !self.outlined.contains(&face.id()) {

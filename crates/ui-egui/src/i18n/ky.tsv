@@ -4736,3 +4736,41 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Купуялык жана шашылыштык
+	Words Containing Find What	Изделген текст бар сөздөр
+	QR Code	QR Code
+	External letter	Тышкы кат
+	This text is too long for a QR code	Бул текст QR код үчүн өтө узун
+	This QR code may be hard to scan	Бул QR кодду сканерлөө кыйын болушу мүмкүн
+	Align Selected Objects	Тандалган объекттерди тегиздөө
+	Book Pages	Китеп барактары
+	Distribute Horizontally	Горизонталдуу бөлүштүрүү
+	Distribute Vertically	Вертикалдуу бөлүштүрүү
+	Horizontal Ruler	Горизонталдуу сызгыч
+	Remove Caption	Түшүндүрмөнү алып салуу
+	Rotate This Page	Бул баракты буруу
+	Update Caption Numbers	Түшүндүрмө номерлерин жаңылоо
+	Update Page Numbers Only	Барак номерлерин гана жаңылоо
+	Vertical Ruler	Вертикалдуу сызгыч
+	Repeat Caption on Next Page	Коштомо жазууну кийинки бетте кайталоо
+	Thai vowel or tone mark typed over another replaces it	Башкасынын үстүнө терилген тай үндүүсү же тон белгиси аны алмаштырат
+	Flowchart	Блок-схема
+	Vertical Bullet List	Тик маркерленген тизме
+	Basic Chevron Process	Жөнөкөй шеврон процесси
+	Organization Chart	Уюм диаграммасы
+	Basic Timeline	Жөнөкөй убакыт сызыгы
+	Basic Target	Жөнөкөй бута
+	Funnel	Куйгуч
+	Gear	Тиштүү дөңгөлөк
+	Vertical Process	Тик процесс
+	Inverted Pyramid	Тескери пирамида
+	Horizontal Hierarchy	Туурасынан иерархия
+	Linear Venn	Сызыктуу Венн
+	Pin to Top	Жогоруга бекитүү
+	Unpin	Бекитүүнү алуу
+	Pinned Fonts	Бекитилген ариптер
+	Insert Alignment Tab	Тегиздөө табуляторун кыстаруу
+	charts and diagrams can't be rotated	charts and diagrams can't be rotated
+	Paste into Every Selected Cell	Ар бир тандалган уячага чаптоо
+	Open each file in one window only	Ар бир файлды бир гана терезеде ачуу
+	Show comments as markers when the page and the comments don't fit side by side	Барак менен пикирлер катар батпаганда пикирлерди белги катары көрсөтүү

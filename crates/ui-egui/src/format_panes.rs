@@ -211,8 +211,14 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
                     ui.separator();
-                    for (l, k) in [("๑. ๒. ๓.", "thaiNumbers"), ("ก. ข. ค.", "thaiLetters"), ("หนึ่ง. สอง. สาม.", "thaiCounting")]
-                    {
+                    for (l, k) in [
+                        ("๑. ๒. ๓.", "thaiNumbers"),
+                        ("ก. ข. ค.", "thaiLetters"),
+                        ("หนึ่ง. สอง. สาม.", "thaiCounting"),
+                        ("(1) (2) (3)", "parenDecimal"),
+                        ("(๑) (๒) (๓)", "parenThaiNumbers"),
+                        ("(ก) (ข) (ค)", "parenThaiLetters"),
+                    ] {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
                     ui.separator();
@@ -224,8 +230,9 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
-                    mi(ui, app, "๑. ๑.๑. ๑.๑.๑.", "para.multilevel", json!({"kind": "thaiLegal"}));
-                    mi(ui, app, "๑. ก. (๑) (ก)", "para.multilevel", json!({"kind": "thaiOutline"}));
+                    for (l, k) in crate::ribbon::THAI_MULTILEVEL {
+                        mi(ui, app, l, "para.multilevel", json!({"kind": k}));
+                    }
                     ui.separator();
                     crate::list_levels::submenu(app, ui);
                     saved_list_items(ui, app);
@@ -443,14 +450,7 @@ pub fn design(app: &mut WordApp, ui: &mut Ui) {
         });
         section(ui, "background", "Page Background", |ui| {
             buttons(ui, |ui| {
-                menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", |ui, app| {
-                    for w in ["DRAFT", "CONFIDENTIAL", "DO NOT COPY", "SAMPLE", "ASAP", "URGENT"] {
-                        mi(ui, app, w, "design.watermark", json!({"text": w}));
-                    }
-                    ui.separator();
-                    mi(ui, app, "Custom Watermark…", "ui.dialog", json!({"name": "watermark"}));
-                    mi(ui, app, "Remove Watermark", "design.watermark", json!({"remove": true}));
-                });
+                menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", crate::ribbon::watermark_menu);
                 menu_button(ui, app, "pageColor", Some("Page Color"), "Page Color", true, "design.pageColor", |ui, app| {
                     mi(ui, app, "No Color", "design.pageColor", json!({"color": null}));
                     let theme = app.session.doc.settings.theme_colors.clone();
@@ -458,6 +458,16 @@ pub fn design(app: &mut WordApp, ui: &mut Ui) {
                     crate::ribbon::page_picture_menu(ui, app);
                 });
                 small(ui, app, "pageBorders", Some("Page Borders"), "Page Borders", "design.pageBorders", json!({}), false);
+                menu_button(
+                    ui,
+                    app,
+                    "protect",
+                    Some("Secrecy and Urgency"),
+                    "Secrecy and Urgency",
+                    false,
+                    "design.officialMarks",
+                    crate::ribbon::official_marks_menu,
+                );
             });
         });
     });

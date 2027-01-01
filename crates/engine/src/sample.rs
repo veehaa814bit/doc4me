@@ -1,12 +1,13 @@
 //! Built-in sample documents and templates (original text, generated in code).
 
 /// Template ids offered by File › New, in gallery order.
-pub const TEMPLATE_IDS: [&str; 6] = ["blank", "sample", "letter", "resume", "report", "memo"];
+pub const TEMPLATE_IDS: [&str; 7] = ["blank", "sample", "letter", "resume", "report", "memo", "external-letter"];
 
-/// The Thai official memo supplied with Doc4Me.
+/// The Thai official memo and external letter supplied with Doc4Me.
 pub fn docx_template(id: &str) -> Option<Document> {
     let bytes: &[u8] = match id {
         "memo" => include_bytes!("../templates/memo.docx"),
+        "external-letter" => include_bytes!("../templates/external-letter.docx"),
         _ => return None,
     };
     doc4me_docx::read(bytes).ok()

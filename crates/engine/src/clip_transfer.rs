@@ -103,6 +103,7 @@ pub fn fragment_document(f: &Fragment) -> Document {
     d.media = f.media.clone();
     d.passthrough = f.passthrough.clone();
     d.parts = f.parts.clone();
+    d.comments = f.comments.clone();
     d.body = f.blocks.iter().cloned().map(Arc::new).collect();
     // A section break inside the copy belongs to the source's layout, not to the copy's end.
     d.ensure_nonempty();
@@ -125,6 +126,7 @@ pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> System
     let text = f.clipboard_text();
     // Other programs: objects they can't read become pictures of themselves.
     let mut shared = doc.clone();
+    shared.comments.clear();
     draw_objects_as_pictures(&mut shared);
     let mut html = String::new();
     // The lossless copy: a Word document. Too big (or unwritable) leaves the shared formats only.
@@ -141,6 +143,7 @@ pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> System
 /// A fragment as other programs read it: its HTML and its RTF, without Doc4Me's own copy.
 pub(crate) fn shared_formats(f: &Fragment) -> (String, String) {
     let mut doc = fragment_document(f);
+    doc.comments.clear();
     draw_objects_as_pictures(&mut doc);
     (html_body(&doc4me_formats::html::export(&doc).unwrap_or_default()), doc4me_formats::rtf::export(&doc).unwrap_or_default())
 }

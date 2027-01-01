@@ -10,6 +10,7 @@
 
 pub mod balloons;
 mod beside;
+mod continued;
 mod contour;
 pub mod display;
 pub mod fields;
@@ -7380,6 +7381,12 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     // no header rows; pagination still finishes.
     let header_cost =
         header_rows.iter().filter_map(|i| tl.rows.get(*i)).map(|r| placed_cost(&r.items, MAX_HEADER_ITEMS).max(1)).fold(0, usize::saturating_add);
+    // The caption said again over each further part ([`TableProps::continued_caption`]).
+    let again = match &t.props.continued_caption {
+        Some(words) if !pb.web => continued::caption(ctx, block, words, pb.col_w()).filter(|(_, h)| *h < (pb.uncapped_bottom() - pb.top) / 2.0),
+        _ => None,
+    };
+    let again_h = again.as_ref().map_or(0.0, |(_, h)| *h);
     // Merged cells' text left over from an earlier page: the last row of its merge, the part of
     // the table it was cut in, and the rest (from its continuation's top).
     let mut carry: Vec<(usize, usize, table::RowLayout)> = Vec::new();
@@ -7521,7 +7528,17 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             let edge_w = if joined { edge_w } else { 0.0 };
             let repeat = !header_rows.contains(&ri) && ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
             let headers = if repeat { header_h } else { 0.0 };
-            let here = move_on(ctx, pb, (ri, row, kept), (edge_w, edge_w + headers), (open, forced));
+            let caption = again.as_ref().filter(|_| !header_rows.contains(&ri));
+            let over = edge_w + headers + if caption.is_some() { again_h } else { 0.0 };
+            let here = move_on(ctx, pb, (ri, row, kept), (edge_w, over), (open, forced));
+            if let Some((para, h)) = caption.filter(|_| !here) {
+                let (x, y) = (pb.col_x(), pb.y);
+                if let Some(pg) = pb.page() {
+                    let (path, para, l1) = (Path::default(), para.clone(), para.lines.len());
+                    pg.items.push(Placed::Lines { story: DECOR_STORY, path, para, l0: 0, l1, x, y, turn: TextDirection::Horizontal });
+                }
+                pb.y += h;
+            }
             if joined {
                 edge(pb);
             }
@@ -7747,7 +7764,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 // A row whose minimum height is more than a whole page (under the header rows
                 // repeated there) never finds that room: it starts a page of its own, as in Word,
                 // and splits there where its text does. Its parts are that tall together.
-                let repeated = if header_rows.contains(&ri) { 0.0 } else { header_h };
+                let repeated = if header_rows.contains(&ri) { 0.0 } else { header_h + again_h };
                 let oversized = min_room > full.get() - pb.top.min(body_top) - repeated + 0.01;
                 let whole_height = cur.height;
                 // The part of a split row kept on this page closes with the row's bottom cell

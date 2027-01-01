@@ -46,9 +46,43 @@ pub fn menu_lines(app: &mut crate::WordApp) -> Option<[String; 2]> {
     ])
 }
 
+/// How long (seconds) the guides and distances stay after an arrow key moved an object.
+const NUDGE_SHOWN: f64 = 1.5;
+
+fn nudge_id() -> egui::Id {
+    egui::Id::unique("drag_readout_nudge")
+}
+
+/// An arrow key just moved the selected object: its distances show for a moment, as in a drag.
+pub fn mark_nudge(ctx: &egui::Context) {
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(nudge_id(), now));
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(NUDGE_SHOWN + 0.05));
+}
+
+/// Whether [`mark_nudge`] was called within the last moment.
+pub fn nudged_recently(ctx: &egui::Context) -> bool {
+    let now = ctx.input(|i| i.time);
+    ctx.data(|d| d.get_temp::<f64>(nudge_id())).is_some_and(|t| now - t < NUDGE_SHOWN)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An arrow-key nudge shows the distances for a moment, then they go.
+    #[test]
+    fn a_nudge_shows_the_distances_for_a_moment() {
+        let ctx = egui::Context::default();
+        assert!(!nudged_recently(&ctx));
+        let frame = |time: f64, f: &dyn Fn(&egui::Context)| {
+            let mut out = ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |ui| f(ui.ctx()));
+            out.textures_delta.clear();
+        };
+        frame(10.0, &mark_nudge);
+        frame(10.5, &|ctx| assert!(nudged_recently(ctx)));
+        frame(12.0, &|ctx| assert!(!nudged_recently(ctx)));
+    }
 
     #[test]
     fn positions_and_sizes_use_the_selected_unit() {
