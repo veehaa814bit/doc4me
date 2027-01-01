@@ -23,6 +23,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("list.get", "List Definition", "Home › Paragraph › Multilevel List", get)
             .params(r#"{"num"?: list id (default: the caret's list)} → {"num", "levels": [as list.define]}"#)
             .pure(),
+        CommandSpec::new("list.levelStyle", "Number format", "Home › Paragraph › Multilevel List", level_style).params(
+            r#"{"style"?: "joined" (1.1.1) | "parenThaiLetters" ((ก)) | "parenDecimal" ((1)) | "thaiLetterDot" (ก.) | "thaiLetterParen" (ก)) | "decimalDot" (1.) for the caret's level, "digits"?: "thai" | "arabic" for every level of its list}"#,
+        )
+        .when(|s| caret_list(s).is_none().then_some("the caret isn't in a list")),
         CommandSpec::new("list.multilevelPreset", "Multilevel List Library", "Home › Paragraph › Multilevel List", preset)
             .params(r#"{"preset": "headings" (1 / 1.1 / 1.1.1) | "paddedHeadings" (1 / 1.01 / 1.01.01) | "statute" (1 / 1(a) / 1(a)(1) / 1(a)(1)A / 1(a)(1)A(i)) | "article" | "outlineHeadings" | "chapter"} — a new list linked to Heading 1–9"#),
     ]
@@ -391,6 +395,55 @@ fn get(s: &mut Session, v: &Value) -> CmdResult {
     let num = list_id(v)?.or_else(|| caret_list(s)).ok_or_else(|| CmdError::Failed("not in a list".into()))?;
     let levels = levels_of(s, num).ok_or_else(|| CmdError::Params("no such list".into()))?;
     Ok(json!({"num": num, "levels": levels.iter().map(level_json).collect::<Vec<_>>()}))
+}
+
+/// Multilevel List › Number Style of This Level: the look of the caret's level, or the whole
+/// list's digits, changed in place.
+fn level_style(s: &mut Session, v: &Value) -> CmdResult {
+    let at = s
+        .doc
+        .para_at(&s.sel.focus)
+        .and_then(|p| p.props.numbering.or_else(|| s.doc.styles.resolve_para(&p.props).numbering))
+        .filter(|n| n.num != 0)
+        .ok_or_else(|| CmdError::Failed("not in a list".into()))?;
+    let levels = levels_of(s, at.num).ok_or_else(|| CmdError::Failed("bad list".into()))?;
+    let lv = usize::from(at.level).min(LEVELS - 1);
+    let mut given = vec![Value::Null; LEVELS];
+    if let Some(style) = p::str(v, "style") {
+        let digits = if levels.iter().any(|l| l.format == NumFormat::ThaiNumbers) { NumFormat::ThaiNumbers } else { NumFormat::Decimal };
+        let n = lv + 1;
+        let (format, text) = match style {
+            "joined" => (digits, if lv == 0 { "%1.".into() } else { (1..=n).map(|k| format!("%{k}")).collect::<Vec<_>>().join(".") }),
+            "parenThaiLetters" => (NumFormat::ThaiLetters, format!("(%{n})")),
+            "parenDecimal" => (digits, format!("(%{n})")),
+            "thaiLetterDot" => (NumFormat::ThaiLetters, format!("%{n}.")),
+            "thaiLetterParen" => (NumFormat::ThaiLetters, format!("%{n})")),
+            "decimalDot" => (digits, format!("%{n}.")),
+            _ => return Err(CmdError::Params("unknown style".into())),
+        };
+        if let Some(g) = given.get_mut(lv) {
+            *g = json!({"format": format.ooxml(), "text": text});
+        }
+    }
+    if let Some(d) = p::str(v, "digits") {
+        let (from, to) = match d {
+            "thai" => (NumFormat::Decimal, NumFormat::ThaiNumbers),
+            "arabic" => (NumFormat::ThaiNumbers, NumFormat::Decimal),
+            _ => return Err(CmdError::Params("digits must be thai or arabic".into())),
+        };
+        for (i, l) in levels.iter().enumerate() {
+            let Some(g) = given.get_mut(i) else { continue };
+            let current = g.get("format").and_then(Value::as_str).map(NumFormat::from_ooxml).unwrap_or(l.format);
+            if current == from {
+                let text = g.get("text").and_then(Value::as_str).unwrap_or(&l.text).to_string();
+                *g = json!({"format": to.ooxml(), "text": text});
+            }
+        }
+    }
+    if given.iter().all(Value::is_null) {
+        return Err(CmdError::Params("give `style` or `digits`".into()));
+    }
+    define(s, &json!({"num": at.num, "apply": false, "levels": given}))
 }
 
 fn define(s: &mut Session, v: &Value) -> CmdResult {

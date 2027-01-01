@@ -1209,11 +1209,18 @@ impl Exporter<'_> {
         if let Some(pic) = self.doc.settings.page_picture.clone() {
             self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.page_picture(s, &pic, w, h));
         }
+        if let Some(marks) = self.doc.settings.official_marks.clone() {
+            let body = page.body;
+            self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.official_marks(s, &marks, h, body));
+        }
         if let Some(wm) = self.doc.settings.watermark.clone()
-            && !wm.text.trim().is_empty()
+            && wm.is_visible()
         {
             let area = page.body;
-            self.tagged(s, Role::Artifact(ArtifactType::Watermark), None, |me, s| me.watermark(s, &wm, w, h, area));
+            self.tagged(s, Role::Artifact(ArtifactType::Watermark), None, |me, s| match &wm.picture {
+                Some(pic) => me.watermark_picture(s, pic, area),
+                None => me.watermark(s, &wm, w, h, area),
+            });
         }
         let dopts = DisplayOptions {
             marks: false,
@@ -2093,6 +2100,101 @@ impl Exporter<'_> {
             }
         }
         Some(o)
+    }
+
+    /// A picture watermark, centred in the text area `body` at its watermark size, pale when
+    /// washed out.
+    fn watermark_picture(&mut self, s: &mut Surface, pic: &doc4me_doc::WatermarkPicture, body: Rect) {
+        if !self.doc.media.contains_key(&pic.media) {
+            return;
+        }
+        let (w, h) = pic.size_in(body.w, body.h);
+        let (cx, cy) = (body.x + body.w / 2.0, body.y + body.h / 2.0);
+        if !(cx.is_finite() && cy.is_finite()) {
+            return;
+        }
+        self.picture(s, &Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), &pic.media, &[0.0; 4], pic.alpha(), PicFx::default());
+    }
+
+    /// One shaped line of `text` in `face` at `size`, its baseline origin placed by `at`: as
+    /// text when the font embeds, as outlines otherwise. `outline` also strokes the glyphs in
+    /// that colour (bold drawn from a regular face).
+    #[allow(clippy::too_many_arguments)]
+    fn text_line(
+        &mut self,
+        s: &mut Surface,
+        face: &doc4me_fonts::FaceRef,
+        shaped: &[doc4me_fonts::ShapedGlyph],
+        text: &str,
+        size: f32,
+        at: Transform,
+        paint: Fill,
+        outline: Option<(Rgb, f32)>,
+    ) {
+        let upem = face.upem.max(1.0) as f32;
+        let font = self.font(face, false);
+        if font.is_none() && !self.outlined.contains(&face.id()) {
+            return;
+        }
+        let ends = cluster_ends(&shaped.iter().map(|g| g.cluster).collect::<Vec<_>>(), text.len());
+        let glyphs: Vec<KrillaGlyph> = shaped
+            .iter()
+            .enumerate()
+            .map(|(i, g)| {
+                let end = ends.get(i).copied().unwrap_or(text.len());
+                let start = g.cluster.min(end);
+                KrillaGlyph::new(
+                    glyph_id(g.gid),
+                    g.x_advance as f32 / upem,
+                    g.x_offset as f32 / upem,
+                    g.y_offset as f32 / upem,
+                    0.0,
+                    start..end,
+                    None,
+                )
+            })
+            .collect();
+        s.push_transform(&at);
+        s.set_stroke(outline.map(|(c, w)| Stroke { paint: rgb::Color::new(c.0, c.1, c.2).into(), width: w, ..Default::default() }));
+        s.set_fill(Some(paint));
+        match font {
+            Some(font) => {
+                s.draw_glyphs(Point::from_xy(0.0, 0.0), &glyphs, font, text, size, false);
+            }
+            None => {
+                let k = size / upem;
+                let mut x = 0.0;
+                let mut pen = Vec::with_capacity(shaped.len());
+                for g in shaped {
+                    pen.push((g.gid, x + g.x_offset as f32 * k, -(g.y_offset as f32) * k));
+                    x += g.x_advance as f32 * k;
+                }
+                if let Some(path) = glyph_outlines(face, size, &pen) {
+                    s.draw_path(&path);
+                }
+            }
+        }
+        s.set_stroke(None);
+        s.set_fill(None);
+        s.pop();
+    }
+
+    /// The secrecy and urgency stamps, as the screen draws them.
+    fn official_marks(&mut self, s: &mut Surface, marks: &doc4me_doc::OfficialMarks, page_h: f32, body: Rect) {
+        use doc4me_doc::OfficialMarks;
+        for (text, place) in marks.marks() {
+            let text: String = text.chars().take(40).collect();
+            let face = doc4me_fonts::word::resolve_weight_for_text(OfficialMarks::FONT, &text, true).face;
+            let shaped = doc4me_fonts::shape(&face, &text, &[], |c| c);
+            let size = OfficialMarks::SIZE;
+            let width = shaped.iter().map(|g| g.x_advance as f32).sum::<f32>() * size / face.upem.max(1.0) as f32;
+            if !width.is_finite() || width <= 0.0 {
+                continue;
+            }
+            let (x, y) = OfficialMarks::origin(place, width, page_h.min(2000.0), (body.x, body.y, body.w, body.h));
+            let outline = (face.weight < 600.0).then_some((OfficialMarks::COLOR, size * 0.03));
+            self.text_line(s, &face, &shaped, &text, size, Transform::from_translate(x, y), fill(OfficialMarks::COLOR, 1.0), outline);
+        }
     }
 
     /// The watermark text stretched over its box: its advance across the box's width, its em down

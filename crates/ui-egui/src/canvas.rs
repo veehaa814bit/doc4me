@@ -1135,6 +1135,7 @@ fn page_sig(app: &WordApp, content: std::rc::Rc<PageContent>, scale_px: f32, dim
     app.session.prefs.screen_text_smoothing.hash(&mut h);
     format!("{:?}", app.session.doc.settings.page_picture).hash(&mut h);
     format!("{:?}{:?}", app.session.doc.settings.page_color, app.session.doc.settings.watermark).hash(&mut h);
+    format!("{:?}", app.session.doc.settings.official_marks).hash(&mut h);
     app.session.doc.media.len().hash(&mut h);
     content.frame.hash(&mut h);
     PageSig { base: h.finish(), content }
@@ -4028,6 +4029,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
                 ui.close();
             }
             item(ui, app, "Remove Hyperlink", "insert.removeLink", json!({}));
+            item(ui, app, "QR Code", "insert.qrCode", json!({}));
         }
         None => item(ui, app, "Link…", "ui.dialog", json!({"name": "link"})),
     }

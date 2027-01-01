@@ -304,6 +304,10 @@ pub struct FindState {
     pub match_suffix: bool,
     pub ignore_punct: bool,
     pub ignore_space: bool,
+    /// Exception words: a match inside one of them is skipped.
+    pub except: Vec<String>,
+    /// Whole words with Thai in them end where the dictionary word breaker says.
+    pub thai_words: bool,
     /// Sounds like (Japanese) and its options.
     pub fuzzy: crate::cmd::find_pattern::Fuzzy,
     /// Matches from the last search: (start, end). [`Session::find_results`] gives them for the

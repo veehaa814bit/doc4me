@@ -4737,3 +4737,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Απόρρητο και επείγον
+	Words Containing Find What	Λέξεις που περιέχουν το κείμενο αναζήτησης
+	QR Code	Κωδικός QR
+	External letter	Εξωτερική επιστολή
+	This text is too long for a QR code	Αυτό το κείμενο είναι πολύ μεγάλο για κωδικό QR
+	This QR code may be hard to scan	Αυτός ο κωδικός QR ίσως σαρώνεται δύσκολα

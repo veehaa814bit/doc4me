@@ -556,6 +556,36 @@ pub(crate) fn mi(ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: 
     mi_text(ui, app, tl!(label), id, params);
 }
 
+/// Design › Watermark's menu (the ribbon and the Design pane): ready-made texts, the Thai ones
+/// (never translated: they are the watermark's own text), Custom Watermark… and Remove Watermark.
+pub(crate) fn watermark_menu(ui: &mut Ui, app: &mut WordApp) {
+    for w in doc4me_engine::cmd::design::ENGLISH_WATERMARKS {
+        mi(ui, app, w, "design.watermark", json!({"text": w}));
+    }
+    ui.separator();
+    for w in doc4me_engine::cmd::design::THAI_WATERMARKS {
+        mi_text(ui, app, w, "design.watermark", json!({"text": w}));
+    }
+    ui.separator();
+    mi(ui, app, "Custom Watermark…", "ui.dialog", json!({"name": "watermark"}));
+    mi(ui, app, "Remove Watermark", "design.watermark", json!({"remove": true}));
+}
+
+/// Design › Secrecy and Urgency's menu: each class None or one of three, stamped on every page.
+pub(crate) fn official_marks_menu(ui: &mut Ui, app: &mut WordApp) {
+    use doc4me_doc::OfficialMarks;
+    let now = app.session.doc.settings.official_marks.clone().unwrap_or_default();
+    for (key, classes, current) in [("secrecy", OfficialMarks::SECRECY, &now.secrecy), ("urgency", OfficialMarks::URGENCY, &now.urgency)] {
+        if key == "urgency" {
+            ui.separator();
+        }
+        mi_check(ui, app, "None", current.is_empty(), "design.officialMarks", json!({key: ""}));
+        for c in classes {
+            mi_check(ui, app, c, current == c, "design.officialMarks", json!({key: c}));
+        }
+    }
+}
+
 /// The Drop Cap menu: its positions (the paragraph's own marked) and the Drop Cap dialog.
 fn drop_cap_items(ui: &mut Ui, app: &mut WordApp) {
     let state = doc4me_engine::cmd::insert::drop_cap_state(&app.session);
@@ -1192,6 +1222,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "Define New Multilevel List…", "list.define", json!({}));
                     ui.separator();
                     crate::list_levels::submenu(app, ui);
+                    crate::list_levels::number_style_submenu(app, ui);
                     saved_list_items(ui, app);
                 });
                 ui.add_space(4.0);
@@ -1356,6 +1387,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             small(ui, app, "bookmark", Some("Bookmark"), "Bookmark", "ui.dialog", json!({"name": "bookmark"}), false);
             small(ui, app, "crossRef", Some("Cross-reference"), "Cross-reference", "insert.crossReference", json!({}), false);
         });
+        big(ui, app, "qrCode", "QR Code", "insert.qrCode", json!({}), false);
     });
     group(ui, "Comments", None, app, |ui, app| {
         big(ui, app, "newComment", "Comment", "review.newComment", json!({}), false);
@@ -1748,14 +1780,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Page Background", None, app, |ui, app| {
-        menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", |ui, app| {
-            for w in ["DRAFT", "CONFIDENTIAL", "DO NOT COPY", "SAMPLE", "ASAP", "URGENT"] {
-                mi(ui, app, w, "design.watermark", json!({"text": w}));
-            }
-            ui.separator();
-            mi(ui, app, "Custom Watermark…", "ui.dialog", json!({"name": "watermark"}));
-            mi(ui, app, "Remove Watermark", "design.watermark", json!({"remove": true}));
-        });
+        menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", watermark_menu);
         menu_button(ui, app, "pageColor", Some("Page\nColor"), "Page Color", true, "design.pageColor", |ui, app| {
             mi(ui, app, "No Color", "design.pageColor", json!({"color": null}));
             let theme = app.session.doc.settings.theme_colors.clone();
@@ -1763,6 +1788,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
             page_picture_menu(ui, app);
         });
         big(ui, app, "pageBorders", "Page\nBorders", "design.pageBorders", json!({}), false);
+        menu_button(ui, app, "protect", Some("Secrecy and Urgency"), "Secrecy and Urgency", true, "design.officialMarks", official_marks_menu);
     });
 }
 

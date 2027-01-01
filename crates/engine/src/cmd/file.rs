@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"name": string (document name; its extension is kept, so the name may be given with or without it)}"#)
             .pure(),
         CommandSpec::new("file.new", "New", "File", new).key("Mod+N")
-            .params(r#"{"template"?: "blank|sample|letter|resume|report|memo", "replaceBlank"?: bool (in place of a blank document nobody has used)} — another document opens and becomes the active one; the others stay open (view.switchWindows)"#)
+            .params(r#"{"template"?: "blank|sample|letter|resume|report|memo|external-letter", "replaceBlank"?: bool (in place of a blank document nobody has used)} — another document opens and becomes the active one; the others stay open (view.switchWindows)"#)
             .pure(),
         CommandSpec::new("file.open", "Open", "File", open)
             .key("Mod+O / Mod+F12 / Mod+Alt+F2")
@@ -297,7 +297,9 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         "letter" => crate::sample::letter(),
         "resume" => crate::sample::resume(),
         "report" => crate::sample::report(),
-        "memo" => crate::sample::docx_template(template).ok_or_else(|| CmdError::Failed("bundled template could not be opened".into()))?,
+        "memo" | "external-letter" => {
+            crate::sample::docx_template(template).ok_or_else(|| CmdError::Failed("bundled template could not be opened".into()))?
+        }
         _ => new_blank(s),
     };
     add_new(s, doc, v)?;
@@ -1129,7 +1131,7 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
     }
     // The watermark is drawn under the pages' own items.
     if !pages.is_empty()
-        && let Some(wm) = doc.settings.watermark.as_ref().filter(|wm| !wm.text.trim().is_empty())
+        && let Some(wm) = doc.settings.watermark.as_ref().filter(|wm| wm.picture.is_none() && !wm.text.trim().is_empty())
     {
         let text: String = wm.text.chars().take(200).collect();
         let face = doc4me_fonts::word::resolve_for_text(&wm.font, &text).face;

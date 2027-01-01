@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- New from KhianKrub: Insert › QR Code makes a QR code from a link or text, with your own size, colour and logo, and saves it as PNG or SVG.
+- Watermarks can be a picture, and a text watermark can have its own font and size. Design › Secrecy and Urgency stamps the Thai official classes on every page.
+- A multilevel list's level can have its own number style, such as ก. or 1.1.1, and a whole list can use Thai digits.
+- Find and Replace can leave words you name untouched, suggest those words from the document, and match whole Thai words by dictionary. Both are off until you choose them.
+- File › New has a Thai external letter (หนังสือภายนอก).
 - A table row now splits across pages when one cell's text starts below the page's end, instead of moving over whole.
 - A STYLEREF field that finds no text now says "Error: no paragraph in this style."
 - Text pasted from a dark web page or program no longer comes out white on a white page. Doc4Me changes colours that can't be read where they land, and keeps colours that can.

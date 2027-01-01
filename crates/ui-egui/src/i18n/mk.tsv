@@ -4739,3 +4739,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Тајност и итност
+	Words Containing Find What	Зборови што го содржат бараниот текст
+	QR Code	QR Code
+	External letter	Надворешно писмо
+	This text is too long for a QR code	Овој текст е предолг за QR код
+	This QR code may be hard to scan	Овој QR код може тешко да се скенира

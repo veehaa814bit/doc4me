@@ -4733,3 +4733,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	गोपनीयता और तात्कालिकता
+	Words Containing Find What	खोज पाठ वाले शब्द
+	QR Code	QR कोड
+	External letter	बाहरी पत्र
+	This text is too long for a QR code	यह पाठ QR कोड के लिए बहुत लंबा है
+	This QR code may be hard to scan	इस QR कोड को स्कैन करना कठिन हो सकता है

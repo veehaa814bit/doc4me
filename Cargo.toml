@@ -101,6 +101,8 @@ wuff = "0.2.9"
 brotli-decompressor = "5"
 vello_cpu = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+# Insert › QR Code: the code's modules only, no renderers of its own (MIT OR Apache-2.0).
+qrcode = { version = "0.15", default-features = false }
 krilla = { version = "0.8", features = ["pdf"] }
 quick-xml = "0.41"
 zip = { version = "9", default-features = false, features = ["deflate"] }

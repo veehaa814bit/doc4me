@@ -4739,3 +4739,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Slepenība un steidzamība
+	Words Containing Find What	Vārdi, kas satur meklēto tekstu
+	QR Code	QR kods
+	External letter	Ārēja vēstule
+	This text is too long for a QR code	Šis teksts ir pārāk garš QR kodam
+	This QR code may be hard to scan	Šo QR kodu var būt grūti noskenēt

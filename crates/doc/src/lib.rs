@@ -558,6 +558,10 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page_picture: Option<PagePicture>,
     pub watermark: Option<Watermark>,
+    /// The secrecy and urgency classes of a Thai official document (Design › Secrecy and Urgency),
+    /// stamped in red on every page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub official_marks: Option<OfficialMarks>,
     /// Theme fonts (major = headings, minor = body).
     pub major_font: String,
     pub minor_font: String,
@@ -957,9 +961,17 @@ pub struct Watermark {
     /// page and the text (see [`Watermark::frame`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<[f32; 2]>,
+    /// A picture drawn instead of the text (Design › Watermark › Custom Watermark).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<WatermarkPicture>,
 }
 
 impl Watermark {
+    /// Is there anything to draw: a picture, or text that isn't blank?
+    pub fn is_visible(&self) -> bool {
+        self.picture.as_ref().map_or_else(|| !self.text.trim().is_empty(), |p| !p.media.is_empty())
+    }
+
     /// The box the text fills on a page `page_w` × `page_h` (points): its own size, else half the
     /// page diagonal across (half the page width when not diagonal), as high as the text's length
     /// makes it. Centred on the margins and, when diagonal, turned 45° counterclockwise (Word's
@@ -977,7 +989,7 @@ impl Watermark {
 
 /// About how many ems wide `text` is, without font metrics. Thai vowel and tone marks above and
 /// below take no width; Thai letters are narrower than Latin capitals.
-fn text_ems(text: &str) -> f32 {
+pub fn text_ems(text: &str) -> f32 {
     let em = |c: char| match c {
         '\u{0E31}' | '\u{0E34}'..='\u{0E3A}' | '\u{0E47}'..='\u{0E4E}' => 0.0,
         '\u{0E00}'..='\u{0E7F}' => 0.5,
@@ -985,6 +997,119 @@ fn text_ems(text: &str) -> f32 {
         _ => 0.55,
     };
     text.chars().take(200).map(em).sum::<f32>().max(0.5)
+}
+
+/// The classes a Thai official document is stamped with, in red: the secrecy class (ลับ, ลับมาก,
+/// ลับที่สุด) at the centre of the top and the bottom of every page, as the rules on keeping
+/// official secrets ask, and the urgency class (ด่วน, ด่วนมาก, ด่วนที่สุด) at the top left, in red
+/// type no smaller than 32 pt, as the rules on official correspondence ask. Empty is none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OfficialMarks {
+    pub secrecy: String,
+    pub urgency: String,
+}
+
+/// Where an official mark is drawn on a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkPlace {
+    /// Centred above the text area.
+    TopCentre,
+    /// Centred below the text area.
+    BottomCentre,
+    /// At the left margin above the text area.
+    TopLeft,
+}
+
+impl OfficialMarks {
+    /// The secrecy classes, least secret first.
+    pub const SECRECY: [&'static str; 3] = ["ลับ", "ลับมาก", "ลับที่สุด"];
+    /// The urgency classes, least urgent first.
+    pub const URGENCY: [&'static str; 3] = ["ด่วน", "ด่วนมาก", "ด่วนที่สุด"];
+    /// The stamps' type: bold, 32 pt, red, in the standard Thai document font.
+    pub const SIZE: f32 = 32.0;
+    pub const COLOR: Rgb = Rgb(0xFF, 0x00, 0x00);
+    pub const FONT: &'static str = "TH Sarabun New";
+
+    /// The marks to draw on a page and where: the secrecy class top and bottom, the urgency
+    /// class top left. Blank classes draw nothing.
+    pub fn marks(&self) -> Vec<(&str, MarkPlace)> {
+        let mut out = Vec::new();
+        let (sec, urg) = (self.secrecy.trim(), self.urgency.trim());
+        if !urg.is_empty() {
+            out.push((urg, MarkPlace::TopLeft));
+        }
+        if !sec.is_empty() {
+            out.push((sec, MarkPlace::TopCentre));
+            out.push((sec, MarkPlace::BottomCentre));
+        }
+        out
+    }
+
+    /// Is any class set?
+    pub fn is_empty(&self) -> bool {
+        self.secrecy.trim().is_empty() && self.urgency.trim().is_empty()
+    }
+
+    /// Where a mark `text_w` points wide goes on a page `page_h` tall whose text area is `body`
+    /// (x, y, w, h): its left edge and baseline, the text vertically centred in the top or bottom
+    /// margin (or just inside the page when the margin is narrower than the type).
+    pub fn origin(place: MarkPlace, text_w: f32, page_h: f32, body: (f32, f32, f32, f32)) -> (f32, f32) {
+        let fin = |v: f32| if v.is_finite() { v.clamp(-10_000.0, 10_000.0) } else { 0.0 };
+        let (bx, by, bw, bh) = (fin(body.0), fin(body.1), fin(body.2).max(0.0), fin(body.3).max(0.0));
+        let (tw, ph) = (fin(text_w).max(0.0), fin(page_h).max(1.0));
+        // The baseline sits about a third of the type size below the band's middle.
+        let drop = Self::SIZE * 0.3;
+        let x = match place {
+            MarkPlace::TopLeft => bx,
+            MarkPlace::TopCentre | MarkPlace::BottomCentre => bx + (bw - tw) / 2.0,
+        };
+        let y = match place {
+            MarkPlace::TopLeft | MarkPlace::TopCentre => (by / 2.0 + drop).max(Self::SIZE * 0.8),
+            MarkPlace::BottomCentre => ((by + bh + ph) / 2.0 + drop).min(ph - Self::SIZE * 0.25),
+        };
+        (x, y)
+    }
+}
+
+/// A picture drawn behind the text of every page, centred in the margins.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WatermarkPicture {
+    /// Key into [`Document::media`].
+    pub media: String,
+    /// The picture's own size in points (96 ppi for pixels, or as the file placed it).
+    pub w: f32,
+    pub h: f32,
+    /// Scale of the own size (1.0 = 100%); None is Auto, which fits the picture in the margins.
+    pub scale: Option<f32>,
+    /// Washout: drawn pale, so the text over it stays readable.
+    pub washout: bool,
+}
+
+impl WatermarkPicture {
+    /// How opaque a washed-out picture is drawn over the paper.
+    pub const WASHOUT_ALPHA: f32 = 0.3;
+    /// The largest scale allowed (5000%).
+    pub const MAX_SCALE: f32 = 50.0;
+
+    /// The picture's drawn size in points inside a text area `body_w` by `body_h`: its own size
+    /// times [`Self::scale`], or Auto, as large as fits the text area. Always finite and at
+    /// least 1 pt, at most 4000 pt a side.
+    pub fn size_in(&self, body_w: f32, body_h: f32) -> (f32, f32) {
+        let fin = |v: f32, d: f32| if v.is_finite() && v > 0.0 { v.min(20_000.0) } else { d };
+        let (w, h) = (fin(self.w, 72.0), fin(self.h, 72.0));
+        let k = match self.scale.filter(|s| s.is_finite() && *s > 0.0) {
+            Some(s) => s.clamp(0.01, Self::MAX_SCALE),
+            None => (fin(body_w, 468.0) / w).min(fin(body_h, 648.0) / h),
+        };
+        ((w * k).clamp(1.0, 4000.0), (h * k).clamp(1.0, 4000.0))
+    }
+
+    /// How opaque the picture is drawn.
+    pub fn alpha(&self) -> f32 {
+        if self.washout { Self::WASHOUT_ALPHA } else { 1.0 }
+    }
 }
 
 impl Default for Watermark {
@@ -996,6 +1121,7 @@ impl Default for Watermark {
             diagonal: true,
             semitransparent: true,
             size: None,
+            picture: None,
         }
     }
 }
@@ -1068,6 +1194,7 @@ impl Default for Settings {
             do_not_suppress_indentation: false,
             allow_space_of_same_style_in_table: false,
             watermark: None,
+            official_marks: None,
             major_font: styles::HEADING_FONT.into(),
             minor_font: styles::BODY_FONT.into(),
             theme_script_fonts: props::ThemeScriptFonts::default(),

@@ -4736,3 +4736,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Cyfrinachedd a brys
+	Words Containing Find What	Geiriau sy'n cynnwys y testun chwilio
+	QR Code	QR Code
+	External letter	Llythyr allanol
+	This text is too long for a QR code	Mae'r testun hwn yn rhy hir ar gyfer cod QR
+	This QR code may be hard to scan	Gall y cod QR hwn fod yn anodd ei sganio

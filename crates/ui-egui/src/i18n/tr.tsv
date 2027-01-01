@@ -4766,3 +4766,9 @@ spacing	Normal	Normal
 	Use the printer's own settings	Yazıcının kendi ayarlarını kullan
 	whole cells can't be moved this way; use Cut or Copy, then Paste	Tüm hücreler bu yolla taşınamaz; Kes veya Kopyala'yı, ardından Yapıştır'ı kullanın
 	Item {n}	{n}. öğe
+	Secrecy and Urgency	Gizlilik ve İvedilik
+	Words Containing Find What	Aranan Metni İçeren Sözcükler
+	QR Code	QR Kodu
+	External letter	Dış yazı
+	This text is too long for a QR code	Bu metin bir QR kodu için çok uzun
+	This QR code may be hard to scan	Bu QR kodunu taramak zor olabilir

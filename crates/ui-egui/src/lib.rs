@@ -79,6 +79,7 @@ pub mod dialogs_style;
 pub mod dialogs_table_style;
 pub mod dialogs_templates;
 pub mod dialogs_tools;
+pub mod dialogs_watermark;
 pub mod dialogs_wphelp;
 pub mod dictate;
 mod doc_windows;
@@ -134,6 +135,7 @@ pub mod print_page;
 pub mod printer_options;
 pub mod printer_papers;
 pub mod printing;
+mod qr;
 pub mod read_aloud;
 mod recent_files;
 mod revision_tip;
@@ -178,6 +180,9 @@ pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, SaveTypes, open_filt
 /// What the name of a file in [`Services::inbox`] starts with when it was picked as the page's
 /// background picture rather than to be inserted.
 pub const PAGE_PICTURE_INBOX: &str = "page-picture/";
+
+/// The same for a picture picked for the open dialog: a QR code's logo, a watermark.
+pub const DIALOG_PICTURE_INBOX: &str = "dialog-picture/";
 
 /// Platform services injected by the host (file dialogs, file I/O).
 #[derive(Default)]
@@ -3307,9 +3312,11 @@ impl WordApp {
     fn drain_inbox(&mut self) {
         let Some(inbox) = self.services.inbox.clone() else { return };
         let files = std::mem::take(&mut *inbox.lock().unwrap_or_else(|e| e.into_inner()));
-        let (fonts, files): (Vec<_>, Vec<_>) = files
-            .into_iter()
-            .partition(|(name, _)| !name.starts_with(PAGE_PICTURE_INBOX) && doc4me_fonts::is_font_file_name(&name.to_ascii_lowercase()));
+        let (fonts, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|(name, _)| {
+            !name.starts_with(PAGE_PICTURE_INBOX)
+                && !name.starts_with(DIALOG_PICTURE_INBOX)
+                && doc4me_fonts::is_font_file_name(&name.to_ascii_lowercase())
+        });
         if !fonts.is_empty() {
             let data = |bytes: &[u8]| doc4me_engine::cmd::insert::base64_encode(bytes);
             let fonts = fonts.into_iter().map(|(name, bytes)| (name.clone(), json!({"name": name, "data": data(&bytes)}))).collect();
@@ -3318,6 +3325,10 @@ impl WordApp {
             }
         }
         for (name, bytes) in files {
+            if let Some(name) = name.strip_prefix(DIALOG_PICTURE_INBOX) {
+                self.take_dialog_picture(name, &bytes);
+                continue;
+            }
             let lower = name.to_ascii_lowercase();
             let img = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].iter().any(|e| lower.ends_with(e));
             // Any recipient file ends the pending picker request, so a later .txt drop opens normally.
@@ -3577,6 +3588,7 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "insert.field" if !has("instr") => Some("field"),
         // Cross-reference and Cell Margins without settings show their dialogs; a script that names
         // the type still gets the list of targets.
+        "insert.qrCode" if !has("text") => Some("qrCode"),
         "insert.crossReference" if !has("target") && !has("to") => Some("crossReference"),
         "table.cellMargins" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableCellMargins"),
         // Ink Equation without handwriting shows its writing pad.

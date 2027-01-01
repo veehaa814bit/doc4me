@@ -4733,3 +4733,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	საიდუმლოება და გადაუდებლობა
+	Words Containing Find What	საძიებო ტექსტის შემცველი სიტყვები
+	QR Code	QR Code
+	External letter	გარე წერილი
+	This text is too long for a QR code	ეს ტექსტი QR კოდისთვის ძალიან გრძელია
+	This QR code may be hard to scan	ამ QR კოდის დასკანერება შეიძლება რთული იყოს

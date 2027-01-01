@@ -4738,3 +4738,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Slaptumas ir skubumas
+	Words Containing Find What	Žodžiai, kuriuose yra ieškomas tekstas
+	QR Code	QR kodas
+	External letter	Išorinis raštas
+	This text is too long for a QR code	Šis tekstas per ilgas QR kodui
+	This QR code may be hard to scan	Šį QR kodą gali būti sunku nuskaityti

@@ -129,6 +129,8 @@ pub(crate) enum AfterPick {
     PagePicture,
     /// Save the selected picture there in its original image format.
     SavePicture,
+    /// Write these bytes there (a QR code saved as a file).
+    SaveBytes { bytes: Vec<u8> },
     /// Save this embedded object's file there, whatever is selected by then.
     SaveEmbedded { file: doc4me_engine::cmd::objects::EmbeddedFile },
     /// Add the sources of the picked Word bibliography file (Manage Sources › Import).
@@ -409,6 +411,15 @@ impl WordApp {
             AfterPick::SavePicture => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.run("picture.save", json!({"path": path}))
+            }
+            AfterPick::SaveBytes { bytes } => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                if let Err(e) = doc4me_engine::io::write_file(&path, &bytes) {
+                    self.status(e.clone());
+                    return Err(e);
+                }
+                self.status(crate::i18n::fmt(tl!("Saved {path}"), &[("path", &path)]));
+                Ok(json!({"saved": true, "path": path, "bytes": bytes.len()}))
             }
             AfterPick::SaveEmbedded { file } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
@@ -765,6 +776,30 @@ impl WordApp {
             return;
         }
         let _ = self.ask_file(FileDialogRequest::Open { purpose: "picture".into(), dir: None }, AfterPick::PagePicture);
+    }
+
+    /// Pick a picture for the open dialog (a QR code's logo, a watermark): it comes back through
+    /// [`WordApp::dialog_pick`], or through the inbox on the web.
+    pub(crate) fn pick_dialog_picture(&mut self) {
+        if let Some(f) = &self.services.open_async {
+            f("dialogPicture");
+            return;
+        }
+        let _ = self.ask_file(FileDialogRequest::Open { purpose: "picture".into(), dir: None }, AfterPick::ForDialog);
+    }
+
+    /// A picture picked for a dialog came through the inbox: it goes to that dialog, and nowhere
+    /// when it has been closed since.
+    pub(crate) fn take_dialog_picture(&mut self, name: &str, bytes: &[u8]) {
+        match &mut self.dialog {
+            Some(crate::dialogs::Dialog::Watermark { form }) => form.set_picture(bytes, name),
+            Some(crate::dialogs::Dialog::Insert(d)) => {
+                if let crate::dialogs_insert::InsertDialog::QrCode(f) = &mut **d {
+                    f.set_logo(bytes, name);
+                }
+            }
+            _ => {}
+        }
     }
 
     pub(crate) fn pick_picture(&mut self) {

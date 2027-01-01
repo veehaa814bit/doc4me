@@ -13,7 +13,7 @@ fn every_template_saves_a_file_that_passes() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut failed = Vec::new();
-    for template in ["blank", "sample", "letter", "resume", "report", "memo"] {
+    for template in ["blank", "sample", "letter", "resume", "report", "memo", "external-letter"] {
         let path = dir.join(format!("{template}.docx"));
         let path = path.to_string_lossy();
         assert_eq!(exec(&["run", "--template", template, "--save", &path]).0, 0);

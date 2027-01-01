@@ -26,7 +26,12 @@ pub struct Resolved {
 /// the letters of `text` (a Latin font asked to draw Thai), the first fallback face that has them
 /// all takes its place.
 pub fn resolve_for_text(family: &str, text: &str) -> Resolved {
-    let own = resolve(family, false, false);
+    resolve_weight_for_text(family, text, false)
+}
+
+/// [`resolve_for_text`], in the family's bold face when `bold`.
+pub fn resolve_weight_for_text(family: &str, text: &str, bold: bool) -> Resolved {
+    let own = resolve(family, bold, false);
     let drawn = |c: &char| !c.is_whitespace() && !c.is_control();
     let Some(missing) = text.chars().take(200).filter(drawn).find(|c| !own.face.covers(*c)) else { return own };
     match FontDb::global().fallback_for(missing, own.face.id()) {

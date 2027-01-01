@@ -521,6 +521,7 @@ fn controls(tab: &str) -> Vec<Control> {
             d("Link", "link"),
             d("Bookmark", "bookmark"),
             c("Cross-reference", "insert.crossReference"),
+            c("QR Code", "insert.qrCode"),
             c("Comment", "review.newComment"),
             m("Header", "insert.header"),
             m("Footer", "insert.footer"),
@@ -562,6 +563,7 @@ fn controls(tab: &str) -> Vec<Control> {
             m("Watermark", "design.watermark"),
             m("Page Color", "design.pageColor"),
             c("Page Borders", "design.pageBorders"),
+            m("Secrecy and Urgency", "design.officialMarks"),
         ],
         "Layout" => vec![
             c("Page Setup settings", "layout.pageSetup"),

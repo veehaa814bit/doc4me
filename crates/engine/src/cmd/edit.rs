@@ -5,7 +5,7 @@ use doc4me_doc::{Block, Document, Paragraph, Pos, StoryRef};
 use serde_json::{Value, json};
 
 use super::{delete_selection, find_pattern, pos_json, sel_result};
-use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
+use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p, thai_find};
 
 /// Undo several steps at once: the Undo button's list.
 fn undo_to(s: &mut Session, v: &Value) -> CmdResult {
@@ -175,7 +175,10 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("edit.find", "Find", "Home › Editing", find)
             .key("Mod+F")
-            .params(r#"{"text"?: string (omit to open Navigation), "matchCase"?: bool, "wholeWord"?: bool, "matchPrefix"?: bool, "matchSuffix"?: bool, "ignorePunct"?: bool, "ignoreSpace"?: bool, "fuzzy"?: bool (Sounds like (Japanese)), "wildcards"?: bool, "special"?: bool (^p ^t ^# … codes, default true), "regex"?: bool}"#)
+            .params(r#"{"text"?: string (omit to open Navigation), "matchCase"?: bool, "wholeWord"?: bool, "matchPrefix"?: bool, "matchSuffix"?: bool, "ignorePunct"?: bool, "ignoreSpace"?: bool, "fuzzy"?: bool (Sounds like (Japanese)), "wildcards"?: bool, "special"?: bool (^p ^t ^# … codes, default true), "regex"?: bool, "except"?: [string] | string (words separated by commas or spaces: matches inside them are skipped; null clears), "thaiWords"?: bool (matches start and end at Thai dictionary word boundaries; default false)}"#)
+            .pure(),
+        CommandSpec::new("edit.containingWords", "Words Containing Find What", "Home › Editing › Replace", containing_words)
+            .params(r#"{"text"?: string (default the last Find what), "matchCase"?: bool, "limit"?: n (default 20, at most 200)} → {"words": [{"word", "count"}]}: the body's words that contain the text but aren't it, to choose exception words from"#)
             .pure(),
         CommandSpec::new("edit.fuzzyOptions", "Japanese Find Options", "Home › Editing › Find", fuzzy_options)
             .params(r#"{"width"?: bool, "kana"?: bool, "smallKana"?: bool, "longVowel"?: bool} — what Sounds like (Japanese) matches (full/half width, hiragana/katakana, small kana, prolonged sound marks and dashes); without settings it opens Advanced Find at its search options. Returns them."#)
@@ -797,7 +800,7 @@ fn find_opts(f: &crate::session::FindState) -> find_pattern::Opts {
 /// wildcard groups). A pattern that can match a paragraph mark (`^p`) reads runs of sibling
 /// paragraphs as one text with a mark between them; otherwise each paragraph is read alone.
 pub(crate) fn search_full(s: &Session, story: StoryRef, with_rep: bool) -> Result<Vec<Found>, CmdError> {
-    search_matches(s, story, if with_rep { SearchMode::Replace } else { SearchMode::Find })
+    Ok(search_matches(s, story, if with_rep { SearchMode::Replace } else { SearchMode::Find })?.0)
 }
 
 const MAX_MATCHES: usize = 100_000;
@@ -817,13 +820,17 @@ fn in_editable_region(ranges: &mut std::iter::Peekable<std::slice::Iter<'_, (Pos
 
 /// Replace All curls a typed quote by the previous replacement when two matches touch.
 /// Single Replace uses the text as it is, since it changes only the selected match.
-fn search_matches(s: &Session, story: StoryRef, mode: SearchMode<'_>) -> Result<Vec<Found>, CmdError> {
+/// Also gives how many matches were skipped inside exception words.
+fn search_matches(s: &Session, story: StoryRef, mode: SearchMode<'_>) -> Result<(Vec<Found>, usize), CmdError> {
     use regex_automata::{Input, meta, util::syntax};
     let with_rep = !matches!(mode, SearchMode::Find);
     let f = &s.find;
     if f.query.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
+    let rules =
+        thai_find::Rules { except: f.except.clone(), match_case: f.match_case, thai_whole_word: f.thai_words && thai_find::has_thai(&f.query) };
+    let mut skipped = 0usize;
     let opts = find_opts(f);
     let c = find_pattern::compile(&f.query, &opts).map_err(CmdError::Params)?;
     let re = meta::Regex::builder()
@@ -914,6 +921,7 @@ fn search_matches(s: &Session, story: StoryRef, mode: SearchMode<'_>) -> Result<
             Some(Pos { story, path: paths.get(sg.para)?.clone(), off: sg.raw + (x - sg.hay) })
         };
         cuts.push(hay.len());
+        let checker = rules.active().then(|| thai_find::Checker::new(&hay, &rules));
         let mut from = 0;
         // Where the last match ends and the character that stands there once it is replaced.
         let mut last: Option<(usize, Option<char>)> = None;
@@ -940,6 +948,14 @@ fn search_matches(s: &Session, story: StoryRef, mode: SearchMode<'_>) -> Result<
                     continue;
                 }
                 let (Some(a), Some(b)) = (pos_of(m.start(), false), pos_of(m.end(), true)) else { continue };
+                match checker.as_ref().map(|c| c.verdict(m.range())) {
+                    Some(thai_find::Verdict::Except) => {
+                        skipped = skipped.saturating_add(1);
+                        continue;
+                    }
+                    Some(thai_find::Verdict::NotWord) => continue,
+                    _ => {}
+                }
                 // A protected match neither uses a replacement slot nor changes the text
                 // that determines the curl of the next quote.
                 if regions.as_mut().is_some_and(|ranges| !in_editable_region(ranges, &a, &b)) {
@@ -974,17 +990,18 @@ fn search_matches(s: &Session, story: StoryRef, mode: SearchMode<'_>) -> Result<
                 }
                 out.push(Found { a, b, rep, keep });
                 if !matches!(mode, SearchMode::ReplaceAll { .. }) && out.len() >= MAX_MATCHES {
-                    return Ok(out);
+                    return Ok((out, skipped));
                 }
             }
         }
     }
-    Ok(out)
+    Ok((out, skipped))
 }
 
 const SEARCH_STR_PARAMS: &[&str] = &["text", "with"];
+const EXCEPT_PARAM: &str = "except";
 const SEARCH_BOOL_PARAMS: &[&str] =
-    &["matchCase", "wholeWord", "regex", "wildcards", "fuzzy", "special", "matchPrefix", "matchSuffix", "ignorePunct", "ignoreSpace"];
+    &["matchCase", "wholeWord", "regex", "wildcards", "fuzzy", "special", "matchPrefix", "matchSuffix", "ignorePunct", "ignoreSpace", "thaiWords"];
 
 /// Validate search options before mutating retained search state or the document. `null`
 /// parameters or values count as absent, matching `p::props` and `read_opts`.
@@ -999,6 +1016,10 @@ fn validate_search_params(s: &Session, v: &Value, requires_query: bool) -> Resul
             if !value.is_string() {
                 return Err(CmdError::Params(format!("`{key}` must be a string")));
             }
+        } else if key == EXCEPT_PARAM {
+            if !value.is_string() && !value.as_array().is_some_and(|a| a.iter().all(Value::is_string)) {
+                return Err(CmdError::Params(format!("`{key}` must be a string or a list of strings")));
+            }
         } else if SEARCH_BOOL_PARAMS.contains(&key.as_str()) && !value.is_boolean() {
             return Err(CmdError::Params(format!("`{key}` must be a boolean")));
         }
@@ -1010,7 +1031,7 @@ fn validate_search_params(s: &Session, v: &Value, requires_query: bool) -> Resul
     }
     if let Some(key) = params.keys().find(|key| {
         let k = key.as_str();
-        !SEARCH_STR_PARAMS.contains(&k) && !SEARCH_BOOL_PARAMS.contains(&k)
+        !SEARCH_STR_PARAMS.contains(&k) && !SEARCH_BOOL_PARAMS.contains(&k) && k != EXCEPT_PARAM
     }) {
         return Err(CmdError::Params(format!("unknown parameter `{key}`")));
     }
@@ -1056,6 +1077,27 @@ fn read_opts(s: &mut Session, v: &Value) {
     if let Some(t) = p::str(v, "with") {
         s.find.replace = t.to_string();
     }
+    if let Some(b) = p::bool(v, "thaiWords") {
+        s.find.thai_words = b;
+    }
+    match v.get(EXCEPT_PARAM) {
+        Some(Value::Array(a)) => s.find.except = thai_find::parse_list(&a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")),
+        Some(Value::String(t)) => s.find.except = thai_find::parse_list(t),
+        Some(Value::Null) => s.find.except.clear(),
+        _ => {}
+    }
+}
+
+/// The body's words that contain Find what but aren't it (ข้าพเจ้า and ข้าว for ข้า), the most
+/// frequent first: what a Replace All would change the inside of.
+fn containing_words(s: &mut Session, v: &Value) -> CmdResult {
+    let text = p::str(v, "text").unwrap_or(&s.find.query);
+    let match_case = p::bool(v, "matchCase").unwrap_or(s.find.match_case);
+    let limit = p::u64(v, "limit").unwrap_or(20).min(200) as usize;
+    let paths = s.doc.para_paths(StoryRef::Body);
+    let texts = paths.iter().filter_map(|path| s.doc.para(StoryRef::Body, path)).map(|p| p.text.as_str());
+    let words = thai_find::containing_words(texts, text, match_case, limit);
+    Ok(json!({"words": words.iter().map(|c| json!({"word": c.word, "count": c.count})).collect::<Vec<_>>()}))
 }
 
 /// Find Options (Japanese): which characters Sounds like (Japanese) lets match.
@@ -1206,6 +1248,7 @@ fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
         stories.push(here);
     }
     let mut found = Vec::new();
+    let mut skipped = 0usize;
     // A protected document only lets its editable regions change: matches elsewhere stay as they
     // are instead of failing the whole command.
     let mut editable = super::protect::editable_ranges(s);
@@ -1215,7 +1258,8 @@ fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
     }
     for story in stories {
         let regions = editable.as_deref().map(|ranges| ranges.get(ranges.partition_point(|(start, _)| start.story < story)..).unwrap_or_default());
-        let results = search_matches(s, story, SearchMode::ReplaceAll { editable: regions, limit: MAX_MATCHES })?;
+        let (results, inside) = search_matches(s, story, SearchMode::ReplaceAll { editable: regions, limit: MAX_MATCHES })?;
+        skipped = skipped.saturating_add(inside);
         let edits: Vec<(Pos, Pos, String)> = results.into_iter().map(|Found { a, b, rep, .. }| (a, b, rep.unwrap_or_default())).collect();
         super::controls::check_deletions(s, story, edits.iter().map(|(a, b, _)| (a, b)))?;
         if !edits.is_empty() {
@@ -1254,7 +1298,11 @@ fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
         s.pending_at = Some(s.sel.focus.clone());
     }
     s.status = format!("All done. We made {n} replacements.");
-    Ok(json!({"replaced": n}))
+    let mut r = json!({"replaced": n});
+    if !s.find.except.is_empty() {
+        r["skipped"] = json!(skipped);
+    }
+    Ok(r)
 }
 
 /// Captures `(props, mark)` for every paragraph in the same container from `a` through `b`

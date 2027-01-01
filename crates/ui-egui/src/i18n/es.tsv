@@ -4752,3 +4752,9 @@ spacing	Normal	Normal
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Confidencialidad y urgencia
+	Words Containing Find What	Palabras que contienen el texto buscado
+	QR Code	Código QR
+	External letter	Carta externa
+	This text is too long for a QR code	Este texto es demasiado largo para un código QR
+	This QR code may be hard to scan	Este código QR puede ser difícil de escanear

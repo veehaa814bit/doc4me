@@ -63,6 +63,11 @@ list (author, source, license) is in ATTRIBUTION.md.
 - Parts of the .docx reader and writer (crates/docx) and of the document model (crates/doc) are
   ported from craft-docx and craft-wordmodel in the same repository and commit, and the tests in
   crates/docx/tests/parity from WordCraft's — MIT OR Apache-2.0.
+- QR codes (crates/engine/src/qr.rs, crates/ui-egui/src/qr.rs), picture watermarks, secrecy and
+  urgency marks, list level number styles, Thai find rules (crates/engine/src/thai_find.rs) and
+  turning single pages are ported from KhianKrub
+  (https://github.com/chanonss/kruboffice-desktop, commit 412d050), Copyright the ArtCraft Team
+  and WordCraft contributors, modifications Copyright 2026 Chanon Sarasuk, MIT OR Apache-2.0.
 
 Rust dependencies (egui, eframe, vello_cpu, skrifa, harfrust, krilla, quick-xml, zip, image, …)
 are permissively licensed (MIT/Apache-2.0/BSD/ISC/Zlib) and fetched through crates.io. Text files in

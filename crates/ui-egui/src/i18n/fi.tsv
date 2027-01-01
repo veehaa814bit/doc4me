@@ -4735,3 +4735,9 @@
 	Use the printer's own settings	Use the printer's own settings
 	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste
 	Item {n}	Item {n}
+	Secrecy and Urgency	Salassapito ja kiireellisyys
+	Words Containing Find What	Hakutekstin sisältävät sanat
+	QR Code	QR-koodi
+	External letter	Ulkoinen kirje
+	This text is too long for a QR code	Tämä teksti on liian pitkä QR-koodiin
+	This QR code may be hard to scan	Tätä QR-koodia voi olla vaikea skannata

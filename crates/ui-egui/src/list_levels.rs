@@ -69,6 +69,33 @@ pub(crate) fn submenu(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+/// Number format ›: what the level's number looks like, and the list's digits.
+pub(crate) fn number_style_submenu(app: &mut WordApp, ui: &mut Ui) {
+    use crate::ribbon::{mi_check, mi_text};
+    use doc4me_doc::section::NumFormat;
+    const ID: &str = "list.levelStyle";
+    let on = app.session.why_disabled(ID).is_none();
+    ui.add_enabled_ui(on, |ui| {
+        crate::ribbon_keys::sub_menu(ui, tl!("Number format"), |ui| {
+            let levels = doc4me_engine::cmd::lists::caret_list(&app.session).and_then(|n| doc4me_engine::cmd::lists::levels_of(&app.session, n));
+            let thai = levels.is_some_and(|l| l.iter().any(|l| l.format == NumFormat::ThaiNumbers));
+            let digits = |arabic: &'static str, in_thai: &'static str| if thai { in_thai } else { arabic };
+            for (label, style) in [
+                (digits("1.1.1", "๑.๑.๑"), "joined"),
+                (digits("1. 2. 3.", "๑. ๒. ๓."), "decimalDot"),
+                (digits("(1) (2) (3)", "(๑) (๒) (๓)"), "parenDecimal"),
+                ("ก. ข. ค.", "thaiLetterDot"),
+                ("ก) ข) ค)", "thaiLetterParen"),
+                ("(ก) (ข) (ค)", "parenThaiLetters"),
+            ] {
+                mi_text(ui, app, label, ID, json!({"style": style}));
+            }
+            ui.separator();
+            mi_check(ui, app, "Thai Digits", thai, ID, json!({"digits": if thai { "arabic" } else { "thai" }}));
+        });
+    });
+}
+
 /// A row per level. A click, or the level's number on the keyboard, moves the paragraph there and
 /// closes the menu.
 fn tiles(app: &mut WordApp, ui: &mut Ui) {

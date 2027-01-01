@@ -443,14 +443,7 @@ pub fn design(app: &mut WordApp, ui: &mut Ui) {
         });
         section(ui, "background", "Page Background", |ui| {
             buttons(ui, |ui| {
-                menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", |ui, app| {
-                    for w in ["DRAFT", "CONFIDENTIAL", "DO NOT COPY", "SAMPLE", "ASAP", "URGENT"] {
-                        mi(ui, app, w, "design.watermark", json!({"text": w}));
-                    }
-                    ui.separator();
-                    mi(ui, app, "Custom Watermark…", "ui.dialog", json!({"name": "watermark"}));
-                    mi(ui, app, "Remove Watermark", "design.watermark", json!({"remove": true}));
-                });
+                menu_button(ui, app, "watermark", Some("Watermark"), "Watermark", true, "design.watermark", crate::ribbon::watermark_menu);
                 menu_button(ui, app, "pageColor", Some("Page Color"), "Page Color", true, "design.pageColor", |ui, app| {
                     mi(ui, app, "No Color", "design.pageColor", json!({"color": null}));
                     let theme = app.session.doc.settings.theme_colors.clone();
@@ -458,6 +451,16 @@ pub fn design(app: &mut WordApp, ui: &mut Ui) {
                     crate::ribbon::page_picture_menu(ui, app);
                 });
                 small(ui, app, "pageBorders", Some("Page Borders"), "Page Borders", "design.pageBorders", json!({}), false);
+                menu_button(
+                    ui,
+                    app,
+                    "protect",
+                    Some("Secrecy and Urgency"),
+                    "Secrecy and Urgency",
+                    false,
+                    "design.officialMarks",
+                    crate::ribbon::official_marks_menu,
+                );
             });
         });
     });
