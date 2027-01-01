@@ -737,6 +737,18 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
         }
         return;
     }
+    // After an arrow key moved it: the same guides and distances as while dragging.
+    if app.canvas.obj_drag.is_none()
+        && crate::drag_readout::nudged_recently(painter.ctx())
+        && let Some((o, _)) = active(app, layout).filter(|(o, _)| o.floating())
+        && let (Some(pg), Some(to), Some(page)) = (layout.pages.get(o.page), screen(pages, scale, o.page, o.rect), pages.get(o.page))
+    {
+        let candidates = guides::candidates(paper_width(pg), pg.h, pg.body, snap_targets(pg, &o));
+        let lines = guides::snap(o.spin.bounds(o.rect), &candidates, 0.05).lines;
+        paint_guide_lines(&lines, o.page, painter, t, layout, pages, scale);
+        let text = crate::drag_readout::readout_text(crate::options::unit(), false, o.rect);
+        crate::drag_readout::paint_readout(painter, text, to, *page);
+    }
     if let Some(d) = app.canvas.obj_drag.as_ref().filter(|d| d.drag.moved) {
         let Some(to) = screen(pages, scale, d.drag.to_page, d.drag.rect) else { return };
         if d.drag.grab == Grab::Rotate {
@@ -899,7 +911,11 @@ pub fn key(app: &mut WordApp, key: egui::Key, m: egui::Modifiers) -> bool {
         _ => return false,
     };
     // Inline objects move with the text: arrows move the caret as usual.
-    app.run("arrange.nudge", json!({"dx": dx, "dy": dy})).is_ok()
+    let moved = app.run("arrange.nudge", json!({"dx": dx, "dy": dy})).is_ok();
+    if moved && let Some(ctx) = &app.ctx {
+        crate::drag_readout::mark_nudge(ctx);
+    }
+    moved
 }
 
 /// With a text box selected, put the caret at the end of its text (typing goes there).

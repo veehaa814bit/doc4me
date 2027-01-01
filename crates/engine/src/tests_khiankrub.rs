@@ -6,6 +6,7 @@ use crate::cmd::citations::{ENTRY_STYLE, THAI_FIGURE, THAI_TABLE, list_kind};
 use crate::cmd::objects::{all_objects, object_selection, selected};
 use crate::cmd::ref_lists::caption_list_at_caret;
 use crate::cmd::references::toc_range;
+use doc4me_doc::Document;
 use doc4me_doc::Pos;
 use doc4me_doc::StoryRef;
 use doc4me_doc::para::InlineObject;
@@ -978,4 +979,24 @@ fn the_first_pasted_paragraph_keeps_its_style_from_another_document() {
     run(&mut t, "edit.paste", json!({"text": clip.text, "html": clip.html}));
     let style = |i: usize| t.doc.para_at(&Pos::body(i, 0)).unwrap().props.style.clone();
     assert_eq!(style(0), style(1), "both bring the same style");
+}
+
+/// The menu offers Arabic digits only where the selection itself holds a Thai digit that isn't
+/// deleted.
+#[test]
+fn only_a_selection_with_live_thai_digits_has_them() {
+    use crate::cmd::format::selection_has_thai_digits as has;
+    let mut s = Session::new(Document::from_text("เล่ม ๑๒ จบ\nไม่มี"));
+    assert!(!has(&s), "no selection");
+    for (text, yes) in [("เล่ม", false), ("๑", true), ("ไม่มี", false)] {
+        s.run("select.text", &json!({"text": text})).unwrap();
+        assert_eq!(has(&s), yes, "{text}");
+    }
+    s.run("select.all", &json!({})).unwrap();
+    assert!(has(&s));
+    s.run("review.trackChanges", &json!({"value": true})).unwrap();
+    s.run("select.text", &json!({"text": "๑๒"})).unwrap();
+    s.run("text.delete", &json!({})).unwrap();
+    s.run("select.all", &json!({})).unwrap();
+    assert!(!has(&s), "deleted ones don't count");
 }

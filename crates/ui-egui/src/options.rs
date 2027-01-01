@@ -158,7 +158,7 @@ pub const UNITS: [(Unit, &str); 5] = [
 ];
 
 /// The pane names, in [`PANES`] order.
-fn pane_label(id: &str) -> &'static str {
+pub(crate) fn pane_label(id: &str) -> &'static str {
     match id {
         "display" => "Display",
         "proofing" => "Proofing",
@@ -176,9 +176,15 @@ fn pane_label(id: &str) -> &'static str {
 /// The Options page.
 pub fn page(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    ui.label(RichText::new(tl!("Options")).font(semibold(26.0)));
-    ui.add_space(16.0);
     let current = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
+    let query = ui
+        .horizontal(|ui| {
+            ui.label(RichText::new(tl!("Options")).font(semibold(26.0)));
+            ui.add_space(24.0);
+            crate::options_search::field(ui, &current)
+        })
+        .inner;
+    ui.add_space(16.0);
     crate::rtl::horizontal_top(ui, |ui| {
         crate::rtl::vertical(ui, |ui| {
             ui.set_width(170.0);
@@ -201,6 +207,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
                     t.text,
                 );
                 if resp.clicked() {
+                    crate::options_search::clear(ui.ctx());
                     app.ui.options_pane = id.to_string();
                 }
             }
@@ -211,6 +218,10 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
         ui.add_space(20.0);
         crate::rtl::vertical(ui, |ui| {
             ui.set_max_width(640.0);
+            if !query.trim().is_empty() {
+                crate::options_search::results(app, ui, &query);
+                return;
+            }
             match current.as_str() {
                 "display" => display(app, ui),
                 "proofing" => proofing(app, ui),
@@ -229,7 +240,8 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
 
 fn section(ui: &mut Ui, title: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(tl!(title)).font(semibold(15.0)));
+    let shown = ui.label(RichText::new(tl!(title)).font(semibold(15.0)));
+    crate::options_search::drawn(ui, title, &shown);
     ui.add_space(2.0);
 }
 

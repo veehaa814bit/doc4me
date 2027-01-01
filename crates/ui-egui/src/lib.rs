@@ -125,6 +125,7 @@ pub mod object_pane;
 pub mod objects;
 pub mod online_pictures;
 pub mod options;
+mod options_search;
 pub mod panes;
 mod paste_keys;
 pub mod paste_picture;
@@ -392,6 +393,8 @@ pub struct UiState {
     pub numerals: doc4me_layout::NumeralMode,
     /// View › Text Boundaries: outline the text area of each page on screen.
     pub text_boundaries: bool,
+    /// File › Options › Proofing: check spelling as you type (on, the default).
+    pub check_spelling: bool,
     /// File › Options › Advanced › Animation: the caret glides to its new place and its blink
     /// fades, as Word's does on Windows (on, the default), or it jumps and blinks on and off
     /// (off).
@@ -544,6 +547,7 @@ impl Default for UiState {
             nav_pane: false,
             numerals: doc4me_layout::NumeralMode::default(),
             text_boundaries: false,
+            check_spelling: true,
             caret_animation: true,
             scroll_speed: Default::default(),
             touchpad_scroll_speed: Default::default(),
@@ -926,6 +930,7 @@ const KEEP_VIEW: &[&str] = &[
     "file.share",
     "file.options",
     "object.saveEmbedded",
+    "table.viewGridlines",
 ];
 
 impl WordApp {
@@ -1089,6 +1094,7 @@ impl WordApp {
         ui.nav_pane = self.session.view.nav_pane;
         ui.numerals = self.session.view.numeral;
         ui.text_boundaries = self.session.view.text_boundaries;
+        ui.check_spelling = self.session.view.proofing;
         ui.keyboard = self.session.keymap.clone();
         ui.ribbon = self.session.ribbon.clone();
         ui.ink_pens = self.session.view.draw.pens.clone();
@@ -1145,6 +1151,7 @@ impl WordApp {
         self.session.view.nav_pane = self.ui.nav_pane;
         self.session.view.numeral = self.ui.numerals;
         self.session.view.text_boundaries = self.ui.text_boundaries;
+        self.session.view.proofing = self.ui.check_spelling;
         // Keys for commands this version doesn't have are dropped.
         self.session.keymap = std::mem::take(&mut self.ui.keyboard);
         let reg = self.session.registry.clone();
@@ -2896,7 +2903,11 @@ impl WordApp {
             self.fonts_system_cjk = system_cjk;
             // Mod with -, = and 0 are Word shortcuts (optional hyphen, subscript, paragraph spacing);
             // egui's keyboard zoom would also scale the whole window on them. Zoom is View › Zoom.
-            ctx.options_mut(|o| o.zoom_with_keyboard = false);
+            // egui quits on Command-Q, which off the Mac is Ctrl+Q: Word's Reset Paragraph. Only ⌘Q quits.
+            ctx.options_mut(|o| {
+                o.zoom_with_keyboard = false;
+                o.quit_shortcuts = vec![egui::KeyboardShortcut::new(egui::Modifiers::MAC_CMD, egui::Key::Q)];
+            });
             self.styled = true;
         }
         if let Some(answer) = self.desktop_theme.take_change() {
@@ -3919,6 +3930,9 @@ mod window_rig;
 #[cfg(test)]
 #[path = "window_tests/styles_and_shapes.rs"]
 mod window_styles_and_shapes;
+#[cfg(test)]
+#[path = "window_tests/whole_window.rs"]
+mod window_whole;
 
 #[cfg(test)]
 mod tests {

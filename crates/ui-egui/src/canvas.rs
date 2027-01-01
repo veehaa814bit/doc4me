@@ -4139,6 +4139,10 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, "Decrease Indent", "para.outdent", json!({}));
         ui.separator();
     }
+    // After Convert to Thai Digits, the selected text that must stay Arabic goes back to 0–9.
+    if doc4me_engine::cmd::format::selection_has_thai_digits(&app.session) {
+        item(ui, app, "Convert to Arabic Digits", "format.arabicDigits", json!({}));
+    }
     if let Some(syn) = app.canvas.context_synonyms.clone().and_then(|v| v.as_array().cloned()).filter(|a| !a.is_empty()) {
         crate::ribbon_keys::sub_menu(ui, tl!("Synonyms"), |ui| {
             for w in syn.iter().filter_map(|x| x.as_str()) {

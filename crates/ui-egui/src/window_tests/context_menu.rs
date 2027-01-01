@@ -211,3 +211,23 @@ fn a_link_tip_comes_before_the_tracked_changes() {
     crate::window_rig::frames(&mut h, 4);
     assert!(h.query_all_by_label_contains("Inserted").next().is_some(), "beside the link the insertion has its tip");
 }
+
+/// Selected Thai digits can go back to 0–9 from the menu; text without one isn't offered it.
+#[test]
+fn selected_thai_digits_go_back_to_arabic() {
+    for (word, offered) in [("๒๕๖๙", true), ("ฉบับ", false)] {
+        let mut a = app("ฉบับ ๒๕๖๙ จบ");
+        a.run("select.text", json!({"text": word})).unwrap();
+        let mut h = window(a);
+        let mut at = h.state().session.sel.ordered().0;
+        at.off += "๒".len();
+        let p = caret_point(&mut h, &at);
+        right_click(&mut h, p);
+        if !offered {
+            has(&h, &["Cut"], &["Convert to Arabic Digits"]);
+            continue;
+        }
+        pick(&mut h, &["Convert to Arabic Digits"]);
+        assert_eq!(h.state().session.doc.plain_text(StoryRef::Body).trim(), "ฉบับ 2569 จบ");
+    }
+}

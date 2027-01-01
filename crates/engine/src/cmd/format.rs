@@ -729,6 +729,20 @@ fn live_chars(p: &doc4me_doc::Paragraph, from: usize, to: usize) -> Vec<(usize, 
     out
 }
 
+/// Whether the selection has a Thai digit ๐–๙ that `format.arabicDigits` would change back (the
+/// right-click menu offers it only then). An empty selection has none.
+pub fn selection_has_thai_digits(s: &Session) -> bool {
+    let (a, b) = s.sel.ordered();
+    a != b
+        && s.doc.paths_between(&a, &b).iter().any(|path| {
+            s.doc.para(a.story, path).is_some_and(|p| {
+                let from = if *path == a.path { a.off } else { 0 };
+                let to = if *path == b.path { b.off } else { p.len() };
+                live_chars(p, from, to).iter().any(|&(_, c)| swap_digit(c, false).is_some())
+            })
+        })
+}
+
 /// The other script's form of a digit: 0–9 → ๐–๙ when `thai`, ๐–๙ → 0–9 otherwise.
 fn swap_digit(c: char, thai: bool) -> Option<char> {
     match c {
