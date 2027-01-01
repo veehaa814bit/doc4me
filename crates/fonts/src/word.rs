@@ -875,6 +875,32 @@ pub fn line_metrics(face: &crate::FontFace) -> (f64, f64) {
     face_line(face, false)
 }
 
+/// How far above the bottom of its box, in ems, the baseline of text stretched one em high over
+/// a box (a watermark) is: the font's descent, which puts the em's foot on the box's bottom.
+/// Thai fonts leave far more room than an em for a line (Sarabun half an em below the baseline
+/// alone), which put the letters out over the top of the box; text that would leave its box is
+/// centred in it by what it draws.
+pub fn stretched_baseline(face: &crate::FontFace, glyphs: &[crate::ShapedGlyph]) -> f64 {
+    let upem = face.upem.max(1.0);
+    let foot = (line_metrics(face).1 / upem).clamp(0.0, 1.0);
+    let db = crate::FontDb::global();
+    // Above the baseline is positive here; outlines are y-down.
+    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    for g in glyphs {
+        let outline = db.outline(face, g.gid);
+        if outline.elements().is_empty() {
+            continue;
+        }
+        let b = kurbo::Shape::bounding_box(&*outline);
+        low = low.min((f64::from(g.y_offset) - b.y1) / upem);
+        high = high.max((f64::from(g.y_offset) - b.y0) / upem);
+    }
+    if !(low.is_finite() && high.is_finite()) || (foot + low >= -0.05 && foot + high <= 1.05) {
+        return foot;
+    }
+    (0.5 - (low + high) / 2.0).clamp(-1.0, 1.0)
+}
+
 /// The cached line of `face`: [`pick_line`] over its tables, or its ascent and descent.
 fn face_line(face: &crate::FontFace, prefer_hhea: bool) -> (f64, f64) {
     type Cache = Mutex<HashMap<(u32, bool), (f64, f64)>>;

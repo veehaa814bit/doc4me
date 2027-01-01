@@ -2250,8 +2250,7 @@ impl Exporter<'_> {
     }
 
     /// The watermark text stretched over its box: its advance across the box's width, its em down
-    /// the box's height with the em's foot (the font's descent below the baseline) on the box's
-    /// bottom; the box centred on the margins (`area`, else the page) and, when diagonal, turned
+    /// the box's height ([`stretched_baseline`](doc4me_fonts::word::stretched_baseline)); the box centred on the margins (`area`, else the page) and, when diagonal, turned
     /// 45° counterclockwise.
     fn watermark(&mut self, s: &mut Surface, wm: &doc4me_doc::Watermark, w: f32, h: f32, area: Rect) {
         let r = doc4me_fonts::word::resolve_for_text(&wm.font, &wm.text);
@@ -2266,10 +2265,10 @@ impl Exporter<'_> {
         let [bw, bh] = wm.frame(w, h);
         let size = bh.min(2000.0);
         let stretch = bw / (raw_w * size);
-        let descent = (doc4me_fonts::word::line_metrics(&face).1 / face.upem.max(1.0)) as f32;
+        let foot = doc4me_fonts::word::stretched_baseline(&face, &shaped) as f32;
         let angle = if wm.diagonal { -std::f32::consts::FRAC_PI_4 } else { 0.0 };
         let (c, sn) = (angle.cos(), angle.sin());
-        let (dx, dy) = (-bw / 2.0, bh / 2.0 - descent.clamp(0.0, 1.0) * bh);
+        let (dx, dy) = (-bw / 2.0, bh / 2.0 - foot * bh);
         let (cx, cy) = if area.w > 0.0 && area.h > 0.0 { (area.x + area.w / 2.0, area.y + area.h / 2.0) } else { (w / 2.0, h.min(2000.0) / 2.0) };
         let font = self.font(&face, false);
         if font.is_none() && !self.outlined.contains(&face.id()) {

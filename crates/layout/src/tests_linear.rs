@@ -324,6 +324,9 @@ fn text_after_a_decimal_tab_is_looked_at_once() {
     let (Some(end), Some(start)) = (l.caret(&Pos::body(0, 5)), l.caret(&Pos::body(0, 0))) else { panic!("no carets") };
     assert!((end.x - start.x - 200.0).abs() < 1.0, "the text ends at the stop: {} from {}", end.x, start.x);
     assert_layout_linear("decimal tab", 2000, |n| after_decimal_tab(&format!("1{}", "\u{AD}".repeat(n))), &opts);
+    // Quadratic work that is cheap for each cluster stays under the limit at this size (the line
+    // moved at every other cluster measured 29x); 32 000 clusters against 4 000 show it as 39x.
+    assert_layout_linear("long decimal tab", 4000, |n| after_decimal_tab(&format!("1{}", "\u{AD}".repeat(n))), &opts);
 }
 
 /// A table whose first column is vertically merged in groups of five rows laid out the

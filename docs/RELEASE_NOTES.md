@@ -35,6 +35,8 @@
 - Fixed: on Windows and Linux, Ctrl+Q reset the paragraph's formatting and also closed the window. It now only resets the formatting.
 - Fixed: turning off Check spelling as you type is now remembered the next time Doc4Me starts.
 - Fixed: turning table gridlines on or off no longer scrolls the page back to the cursor.
+- Fixed: a text watermark in a Thai font, such as ร่าง or ลับ, is now in the middle of the page. It used to sit up and to the left, partly off the paper.
+- Fixed: a very long run of text without a decimal point after a decimal tab no longer slows the page down.
 - Fixed: when several paragraphs were pasted from another document, the first could join an unrelated list there. It now keeps its own list and style.
 - Fixed: a pasted copy of commented text shared its comment with the original, so deleting one comment deleted both. The copy now gets its own comment.
 - A table row now splits across pages when one cell's text starts below the page's end, instead of moving over whole.

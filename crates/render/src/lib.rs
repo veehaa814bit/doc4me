@@ -647,28 +647,29 @@ fn draw_watermark(ctx: &mut RenderContext, view: Affine, page: &Page, wm: &doc4m
         return;
     }
     // The document page, not a Print Markup area beside it. The text is stretched over its box:
-    // its advance across the box, its em down it with the em's foot on the box's bottom; the box
+    // its advance across the box, its em down it ([`stretched_baseline`](doc4me_fonts::word::stretched_baseline)); the box
     // is centred on the margins and, when diagonal, turned 45°.
     let pw = (page.w - page.markup.max(0.0)).max(1.0) as f64;
     let [bw, bh] = wm.frame(pw as f32, page.h).map(f64::from);
     let size = bh.min(2000.0);
     let k = size / upem;
     let stretch = bw / (raw_w * size);
-    let descent = (doc4me_fonts::word::line_metrics(&face).1 / upem).clamp(0.0, 1.0);
+    let foot = doc4me_fonts::word::stretched_baseline(&face, &glyphs);
     let angle = if wm.diagonal { -std::f64::consts::FRAC_PI_4 } else { 0.0 };
     let b = page.body;
     let (cx, cy) =
         if b.w > 0.0 && b.h > 0.0 { (f64::from(b.x + b.w / 2.0), f64::from(b.y + b.h / 2.0)) } else { (pw / 2.0, page.h.min(2000.0) as f64 / 2.0) };
     let base = Affine::translate((cx, cy))
         * Affine::rotate(angle)
-        * Affine::translate((-bw / 2.0, bh / 2.0 - descent * bh))
+        * Affine::translate((-bw / 2.0, bh / 2.0 - foot * bh))
         * Affine::scale_non_uniform(stretch, 1.0);
     ctx.set_paint(color(opts.ink(wm.color), if wm.semitransparent { 0.35 } else { 0.8 }));
     let db = FontDb::global();
     let mut x = 0.0;
     for g in &glyphs {
         let o = db.outline(&face, g.gid);
-        ctx.set_transform(view * base * Affine::translate((x, 0.0)) * Affine::scale(k));
+        let at = (x + f64::from(g.x_offset) * k, -f64::from(g.y_offset) * k);
+        ctx.set_transform(view * base * Affine::translate(at) * Affine::scale(k));
         ctx.fill_path(&o);
         x += g.x_advance as f64 * k;
     }
@@ -1417,6 +1418,34 @@ mod tests {
     use super::*;
     use doc4me_layout::display::page_display;
     use doc4me_layout::{LayoutCache, LayoutOptions, layout};
+
+    /// Thai fonts leave half an em under the line, which put a watermark's letters over the top of
+    /// its box: to the left of the middle, and off the paper when the text was short.
+    #[test]
+    fn a_short_watermark_is_in_the_middle_of_the_page() {
+        for (text, font, diagonal) in [
+            ("ร่าง", "Sarabun", true),
+            ("ลับ", "TH Sarabun New", true),
+            ("ร่าง", "Sarabun", false),
+            ("IT", "Sarabun", true),
+            ("DRAFT", "Calibri", true),
+            ("DRAFT", "Calibri", false),
+        ] {
+            let mut d = Document::new();
+            d.settings.watermark = Some(doc4me_doc::Watermark { text: text.into(), font: font.into(), diagonal, ..Default::default() });
+            let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+            let r = render_page(&d, &l.pages[0], 0.5, &RenderOptions::default());
+            let (w, h) = (r.width as usize, r.height as usize);
+            let inked: Vec<(usize, usize)> = (0..w * h).filter(|i| r.pixels[i * 4] < 250).map(|i| (i % w, i / w)).collect();
+            let span = |v: fn(&(usize, usize)) -> usize| (inked.iter().map(v).min().unwrap(), inked.iter().map(v).max().unwrap());
+            let (x, y) = (span(|p| p.0), span(|p| p.1));
+            assert!(x.0 > 0 && y.0 > 0 && x.1 + 1 < w && y.1 + 1 < h, "{text} {font}: runs off the page {x:?} {y:?}");
+            for ((a, b), side) in [(x, w), (y, h)] {
+                let middle = (a + b) as f64 / 2.0 / side as f64;
+                assert!((middle - 0.5).abs() < 0.07, "{text} {font} diagonal {diagonal}: middle at {middle}");
+            }
+        }
+    }
 
     #[test]
     fn table_border_patterns_are_distinct_in_both_directions() {
