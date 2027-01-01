@@ -646,7 +646,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.spreadsheet", "Spreadsheet Table", "Insert › Tables", |s, v| {
             let rows = match v.get("values") {
                 Some(values) => cell_values(values)?,
-                None => super::mailings::parse_csv(p::str(v, "csv").unwrap_or("A,B,C\n1,2,3\n4,5,6")),
+                None => super::mailings::parse_csv(p::str(v, "csv").unwrap_or("A,B,C\n1,2,3\n4,5,6"))?,
             };
             let cols = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
             if rows.len() > MAX_SHEET_ROWS || cols > doc4me_doc::table::MAX_COLS {

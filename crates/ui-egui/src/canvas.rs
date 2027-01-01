@@ -204,6 +204,10 @@ pub struct CanvasState {
     balloon_h: f32,
     /// Screen rects of the comment balloons last frame (for the control channel and tests).
     pub balloon_rects: Vec<(u32, Rect)>,
+    /// The comments stand as markers at the page's edge ([`crowded`]), as the last frame found.
+    pub(crate) comments_crowded: bool,
+    /// Screen rects of those markers last frame.
+    pub(crate) comment_markers: Vec<(u32, Rect)>,
     /// The comment chosen in the Comments pane, with the document it is in.
     pub(crate) pane_comment: Option<(u64, u32)>,
     /// What a screen reader is told now ([`crate::announce`]).
@@ -498,6 +502,8 @@ impl Default for CanvasState {
             balloon_reply: false,
             balloon_h: 0.0,
             balloon_rects: Vec::new(),
+            comments_crowded: false,
+            comment_markers: Vec::new(),
             pane_comment: None,
             announcement: None,
             table_tool: None,
@@ -629,8 +635,40 @@ fn on_page_gap(rects: &[Rect], bands: &[(f32, f32)], p: Pos2) -> bool {
     })
 }
 
+/// The markup area's width where there is one (points).
+const MARKUP_COLUMN: f32 = 216.0;
+
 /// Width of the markup area beside each page for comment and revision balloons (points), or 0.
 pub fn markup_width(app: &WordApp) -> f32 {
+    let [comments, others] = markup_needs(app);
+    if others || (comments && !markers_shown(app)) { MARKUP_COLUMN } else { 0.0 }
+}
+
+/// Comments stand as markers at the page's edge, and the one picked opens as a card over the page:
+/// the setting is on, only comments need the markup area, and it doesn't fit beside the page. (Behaviour from
+/// KhianKrub, where it can't be turned off; here it is off until chosen.)
+fn markers_shown(app: &WordApp) -> bool {
+    app.ui.comment_markers && app.canvas.comments_crowded
+}
+
+/// Whether a page `rects` shows and the markup area are wider together than the document area, with
+/// only comments needing it. The zooms that fit the window make room for the area themselves, and
+/// Web Layout and Reading Mode size the page by it.
+fn crowded(app: &WordApp, rects: &[Rect], scale: f32) -> bool {
+    let v = &app.session.view;
+    let [comments, others] = markup_needs(app);
+    if !app.ui.comment_markers || !comments || others {
+        return false;
+    }
+    if v.read_mode || v.mode != doc4me_layout::ViewMode::Print || matches!(v.fit.as_str(), "pageWidth" | "onePage" | "multiplePages") {
+        return false;
+    }
+    let page = rects.iter().map(|r| r.width()).fold(0.0_f32, f32::max);
+    app.canvas.canvas_rect.is_some_and(|area| page > 0.0 && page + MARKUP_COLUMN * scale + 2.0 * GAP + 20.0 > area.width())
+}
+
+/// What needs the markup area: [comments, revisions (formatting, moves, deletions)].
+fn markup_needs(app: &WordApp) -> [bool; 2] {
     // Word shows comments either in balloons (contextual) or in the Comments pane (list); Track
     // Changes Options can put every revision inline (`Session::balloons_shown`).
     let s = &app.session;
@@ -639,7 +677,8 @@ pub fn markup_width(app: &WordApp) -> f32 {
     let formats = m.formatting && doc4me_engine::cmd::review::has_format_changes(&s.doc);
     let moves = m.insertions_deletions && doc4me_engine::cmd::moves::has_moves(&s.doc);
     let deletions = s.revisions_in_balloons() && doc4me_engine::cmd::review::has_deletions(&s.doc);
-    if s.balloons_shown() && (comments || formats || moves || deletions) { 216.0 } else { 0.0 }
+    let shown = s.balloons_shown();
+    [shown && comments, shown && (formats || moves || deletions)]
 }
 
 /// A page dimension (points) safe to lay out: finite, at least 1 pt, at most `cap`.
@@ -1876,6 +1915,11 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             return (resp, rects);
         }
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
+        let now = crowded(app, &rects, geo.scale);
+        if now != app.canvas.comments_crowded {
+            app.canvas.comments_crowded = now;
+            ui.ctx().request_repaint();
+        }
         crate::comment_mark::show(app, &painter, &rects, &layout, geo.scale, t.accent);
         // Find › Reading Highlight, and what the Navigation pane's search found.
         for (pi, story, r) in found_marks(app, &layout).iter() {
@@ -2102,6 +2146,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     let on_balloon = |app: &WordApp| {
         let at = ui.input(|i| i.pointer.interact_pos());
         app.canvas.balloon_rects.iter().any(|(id, card)| app.canvas.balloon == Some(*id) && at.is_some_and(|at| card.contains(at)))
+            || app.canvas.comment_markers.iter().any(|(_, mark)| at.is_some_and(|at| mark.contains(at)))
     };
     if !middle_gesture && app.canvas.balloon.is_some() && ui.input(|i| i.pointer.any_pressed()) && resp.contains_pointer() && !on_balloon(app) {
         deselect_balloon(app, ui.ctx());
@@ -2395,11 +2440,13 @@ fn comment_at_selection(s: &doc4me_engine::Session) -> Option<u32> {
 /// in place, with Reply, Resolve and Delete (the same commands as the Comments pane).
 fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Rect], layout: &DocLayout, scale: f32) {
     app.canvas.balloon_rects.clear();
+    app.canvas.comment_markers.clear();
     let mw = markup_width(app);
-    if app.canvas.balloon.is_some_and(|id| mw <= 0.0 || !app.session.doc.comments.contains_key(&id)) {
+    let markers = mw <= 0.0 && markers_shown(app) && markup_needs(app)[0];
+    if app.canvas.balloon.is_some_and(|id| (mw <= 0.0 && !markers) || !app.session.doc.comments.contains_key(&id)) {
         deselect_balloon(app, ui.ctx());
     }
-    if mw <= 0.0 {
+    if mw <= 0.0 && !markers {
         return;
     }
     let t = Tokens::get(ui.ctx());
@@ -2419,17 +2466,23 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     let m = &app.session.prefs.markup;
     let comments = if m.comments { doc4me_engine::cmd::review::comment_list(&app.session) } else { Vec::new() };
     // Track Changes Options can show only the comment at the caret (or the one being edited).
-    let only = (m.comment_display == doc4me_layout::display::CommentDisplay::Selected)
+    // So do markers, where the comment picked or at the caret opens as a card.
+    let only = (markers || m.comment_display == doc4me_layout::display::CommentDisplay::Selected)
         .then(|| app.canvas.balloon.or_else(|| comment_at_selection(&app.session)));
+    let mut marks: Vec<(usize, f32, u32, Pos)> = Vec::new();
     for (id, pos) in comments {
         let Some(pos) = pos else { continue };
-        if only.is_some_and(|shown| shown != Some(id)) {
-            continue;
-        }
-        if app.session.doc.comments.get(&id).is_some_and(is_reply) {
+        let hidden = only.is_some_and(|shown| shown != Some(id));
+        if (hidden && !markers) || app.session.doc.comments.get(&id).is_some_and(is_reply) {
             continue;
         }
         let Some(c) = layout.caret_on(&pos, app.session.page_hint) else { continue };
+        if markers {
+            marks.push((c.page, c.top + c.height / 2.0, id, pos.clone()));
+        }
+        if hidden {
+            continue;
+        }
         by_page.entry(c.page).or_default().push((c.x, c.top + c.height, Balloon::Comment(id), pos));
     }
     let formats = if m.formatting { doc4me_engine::cmd::review::format_changes(&app.session) } else { Vec::new() };
@@ -2463,10 +2516,43 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     for (pi, pr) in rects.iter().enumerate() {
         let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
         let area = Rect::from_min_max(pos2(pr.max.x, pr.min.y), pos2(pr.max.x + mw * page_scale, pr.max.y));
-        if area.intersects(clip) {
+        if mw > 0.0 && area.intersects(clip) {
             painter.rect_filled(area, 0.0, t.markup_area);
             painter.line_segment([area.left_top(), area.left_bottom()], Stroke::new(1.0, t.markup_edge));
         }
+    }
+    // Comments on one line stand side by side, the first at the edge.
+    let mut row: Option<(usize, f32, f32)> = None;
+    for (pi, y, id, pos) in marks {
+        let Some(pr) = rects.get(pi) else { continue };
+        let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
+        let side = (18.0 * page_scale / PX_PER_PT).clamp(14.0, 26.0);
+        // At the page's right edge, or the window's when the page runs past it.
+        let edge = pr.max.x.min(clip.max.x - 6.0) - side;
+        let x = match row {
+            Some((page, line, x)) if page == pi && (line - y).abs() < 1.0 => x - side - 2.0,
+            _ => edge,
+        };
+        row = Some((pi, y, x));
+        let mark = Rect::from_center_size(pos2(x, pr.min.y + y * page_scale), vec2(side, side));
+        if !mark.intersects(clip) {
+            continue;
+        }
+        let r = ui.interact(mark, ui.scope_id().with(("comment_marker", id)), Sense::click());
+        let on = only.flatten() == Some(id);
+        painter.rect(mark, 4.0, if on || r.hovered() { t.checked } else { t.balloon }, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        crate::icons::paint(painter, mark.shrink(side * 0.18), "comment", t.accent, t.accent);
+        let name = app.session.doc.comments.get(&id).map(|c| {
+            let text: String = app.session.doc.plain_text(StoryRef::Part(c.part)).chars().take(200).collect();
+            format!("{}: {}: {}", tl!("Comment"), author_name(&c.author), text.trim())
+        });
+        let name = name.unwrap_or_default();
+        crate::widgets::name_button(&r, &name);
+        let r = r.on_hover_text(&name).on_hover_cursor(egui::CursorIcon::PointingHand);
+        if r.clicked() {
+            clicked = Some((id, pos));
+        }
+        app.canvas.comment_markers.push((id, mark));
     }
     let mut pages: Vec<usize> = by_page.keys().copied().collect();
     pages.sort_unstable();
@@ -2478,8 +2564,11 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
         }
         list.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)));
         let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
-        let x0 = pr.max.x + 10.0;
-        let w = (mw * page_scale - 20.0).max(60.0);
+        let w = (MARKUP_COLUMN * page_scale - 20.0).max(60.0).min((clip.width() - 16.0).max(60.0));
+        // A card that has no markup area lies over the page's edge where the window ends.
+        let beside = pr.max.x + 10.0;
+        let over_page = markers && beside + w > clip.max.x - 8.0;
+        let x0 = if over_page { (clip.max.x - w - 8.0).max(clip.min.x + 8.0) } else { beside };
         let mut next_y = pr.min.y;
         for (ax, ay, item, pos) in list.iter() {
             let id = match item {
@@ -2524,7 +2613,8 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
             let fs = (11.0 * page_scale / PX_PER_PT).clamp(8.0, 16.0);
             let thread: Vec<u32> = replies.get(id).cloned().unwrap_or_default();
             let anchor = pos2(pr.min.x + ax * page_scale, pr.min.y + ay * page_scale);
-            let top = (anchor.y - 12.0).max(next_y);
+            // Over the page it goes under the line with the comment, not on it.
+            let top = (anchor.y + if over_page { 4.0 } else { -12.0 }).max(next_y);
             let active = app.canvas.balloon == Some(*id);
             // Lay out a read-only balloon's text: the comment, then each reply under a rule.
             let mut lines: Vec<(std::sync::Arc<egui::Galley>, f32)> = Vec::new();
@@ -2551,13 +2641,15 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
             let selected = active || (app.session.sel.focus.path == pos.path && app.session.sel.focus.story == pos.story);
             // Leader: from the anchor along the text to the page edge, then to the card.
             let lead = Stroke::new(if selected { 1.5 } else { 1.0 }, color.linear_multiply(if selected { 1.0 } else { 0.7 }));
-            dashed(
-                painter,
-                anchor,
-                pos2(pr.max.x, anchor.y),
-                Stroke::new(lead.width, on_paper(ai).linear_multiply(if selected { 1.0 } else { 0.7 })),
-            );
-            painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
+            if !over_page {
+                dashed(
+                    painter,
+                    anchor,
+                    pos2(pr.max.x, anchor.y),
+                    Stroke::new(lead.width, on_paper(ai).linear_multiply(if selected { 1.0 } else { 0.7 })),
+                );
+                painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
+            }
             let card = if active {
                 active_balloon(app, ui, painter, *id, &thread, card, fs, color)
             } else {

@@ -25,6 +25,11 @@
 - Converting to Thai or Arabic digits can cover the whole document, through the command's `scope`.
 - A picture's transparency can be any percentage, in the picture pane.
 - File › Options › General has Open each file in one window only. It is off by default.
+- In a narrow window, comments can show as small markers at the page's edge. Click one to open its comment. Turn this on in File › Options › Display.
+- Table Properties has Keep with next, and the `table.properties` command sets every column's width, the cell margins and the background in one step.
+- Older Russian and Turkish spelling dictionaries (KOI8-R, Windows-1251 and ISO 8859-9) can be installed.
+- A recipient list in CSV that would fill the computer's memory is refused while it is read.
+- Fixed: when several paragraphs were pasted from another document, the first could join an unrelated list there. It now keeps its own list and style.
 - Fixed: a pasted copy of commented text shared its comment with the original, so deleting one comment deleted both. The copy now gets its own comment.
 - A table row now splits across pages when one cell's text starts below the page's end, instead of moving over whole.
 - A STYLEREF field that finds no text now says "Error: no paragraph in this style."

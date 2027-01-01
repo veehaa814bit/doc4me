@@ -170,6 +170,15 @@ pub(crate) fn run(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<Value
             Some(_) => Err("`value` must be true or false".to_string()),
         }
         .map(|()| json!({"oneWindowPerFile": app.ui.one_window_per_file})),
+        "ui.commentMarkers" => match p.get("value") {
+            None => Ok(()),
+            Some(Value::Bool(on)) => {
+                app.ui.comment_markers = *on;
+                Ok(())
+            }
+            Some(_) => Err("`value` must be true or false".to_string()),
+        }
+        .map(|()| json!({"commentMarkers": app.ui.comment_markers})),
         // Citations come from Zotero; choosing it changes nothing in the document.
         "ui.citations.provider" => match p.get("value").and_then(Value::as_str) {
             None | Some("zotero") if p.get("value").is_none_or(Value::is_string) => Ok(json!({"provider": "zotero", "providers": ["zotero"]})),
@@ -227,6 +236,7 @@ pub(crate) fn commands(app: &WordApp) -> Vec<Value> {
         ("ui.displayServer", "Linux Display Server", "File › Options › Advanced", r#"{"value"?: "auto|wayland|x11"} (used from the next start)"#, true),
         ("ui.startScreen", "Start with File › Home", "File › Options › General", r#"{"value"?: bool}"#, true),
         ("ui.oneWindowPerFile", "Open each file in one window only", "File › Options › General", r#"{"value"?: bool} (a file another running copy has open is shown there; off by default)"#, true),
+        ("ui.commentMarkers", "Show comments as markers when the page and the comments don't fit side by side", "File › Options › Display", r#"{"value"?: bool} (off by default: the balloons keep their place beside the page)"#, true),
         ("ui.citations.provider", "Citation Provider", "Citations", r#"{"value"?: "zotero"}"#, true),
         ("ui.focusRibbon", "Show the Ribbon in Focus", "View › Immersive", r#"{"value"?: bool}"#, app.session.view.focus_mode),
         (

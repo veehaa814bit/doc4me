@@ -485,6 +485,10 @@ fn display(app: &mut WordApp, ui: &mut Ui) {
             }
         }
     });
+    let mut markers = app.ui.comment_markers;
+    if ui.checkbox(&mut markers, tl!("Show comments as markers when the page and the comments don't fit side by side")).changed() {
+        let _ = app.run("ui.commentMarkers", json!({"value": markers}));
+    }
     numeral_picker(app, ui);
     default_zoom_picker(app, ui);
     ui.add_space(8.0);

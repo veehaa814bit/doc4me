@@ -507,10 +507,7 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     let at = delete_selection(s)?;
     // Read before the contrast check, which turns a table too deep to nest into its paragraphs: a
     // single pasted table must not count as several paragraphs below.
-    let first_props = match frag.blocks.first() {
-        Some(Block::Para(first)) if frag.blocks.len() > 1 => Some(first.props.clone()),
-        _ => None,
-    };
+    let several = frag.blocks.len() > 1 && matches!(frag.blocks.first(), Some(Block::Para(_)));
     if contrast {
         super::paste_contrast::normalize_fragment(&s.doc, &at, &mut frag);
     }
@@ -545,10 +542,10 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     }
     let before_props = track.then(|| s.doc.para_at(&at).map(|p| p.props.clone())).flatten();
     s.separate_radio_forms(&mut frag)?;
-    let end =
-        if frag.radio_source == Some(s.document_id()) { s.doc.insert_fragment_linked(&at, &frag)? } else { s.doc.insert_fragment(&at, &frag)? };
-    // The first of several pasted paragraphs brings its paragraph mark and formatting.
-    if let Some(first_props) = first_props {
+    let (end, first_props) = s.doc.insert_fragment_first(&at, &frag, frag.radio_source == Some(s.document_id()))?;
+    // The first of several pasted paragraphs brings its paragraph mark and formatting, with its
+    // list and style as they are called here.
+    if let Some(first_props) = first_props.filter(|_| several) {
         let p = s.doc.para_mut(at.story, &at.path)?;
         p.props = first_props;
         if let Some(before) = &before_props {

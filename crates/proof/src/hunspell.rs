@@ -137,6 +137,34 @@ const ISO_8859_2_HIGH: &str = "\u{a0}Ą˘Ł¤ĽŚ§¨ŠŞŤŹ\u{ad}ŽŻ°ą˛ł�
 const ISO_8859_7_HIGH: &str = "\u{a0}‘’£€₯¦§¨©ͺ«¬\u{ad}�―°±²³΄΅Ά·ΈΉΊ»Ό½ΎΏΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡ�ΣΤΥΦΧΨΩΪΫάέήίΰαβγδεζηθικλμνξοπρςστυφχψωϊϋόύώ�";
 const ISO_8859_15_HIGH: &str = "\u{a0}¡¢£€¥Š§š©ª«¬\u{ad}®¯°±²³Žµ¶·ž¹º»ŒœŸ¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ";
 
+/// KOI8-R and Windows-1251 code points 0x80..=0xFF (0x98 is unassigned in the second): the encodings
+/// of older Russian dictionaries.
+const KOI8_R_HIGH: &str =
+    "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\u{a0}⌡°²·÷═║╒ё╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡Ё╢╣╤╥╦╧╨╩╪╫╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ";
+const CP1251_HIGH: &str = "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u{fffd}™љ›њќћџ\u{a0}ЎўЈ¤Ґ¦§Ё©Є«¬\u{ad}®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя";
+
+/// ISO 8859-9 (older Turkish dictionaries): ISO 8859-1 with six Turkish letters in it.
+fn decode_latin5(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0xd0 => 'Ğ',
+            0xdd => 'İ',
+            0xde => 'Ş',
+            0xf0 => 'ğ',
+            0xfd => 'ı',
+            0xfe => 'ş',
+            _ => char::from(b),
+        })
+        .collect()
+}
+
+/// Decode a single-byte encoding whose bytes 0x80..=0xFF are `high` (ASCII below).
+fn decode_high(bytes: &[u8], high: &str) -> String {
+    let high: Vec<char> = high.chars().collect();
+    bytes.iter().map(|&b| if b < 0x80 { char::from(b) } else { high.get(usize::from(b - 0x80)).copied().unwrap_or('\u{fffd}') }).collect()
+}
+
 fn decode_single_byte(bytes: &[u8], high: &str) -> String {
     let high: Vec<char> = high.chars().collect();
     bytes.iter().map(|&b| if b < 0xa0 { char::from(b) } else { high.get(usize::from(b - 0xa0)).copied().unwrap_or('\u{fffd}') }).collect()
@@ -156,7 +184,8 @@ pub(crate) fn decode_hungarian_affixes(bytes: &[u8]) -> String {
 }
 
 /// Decode an `.aff`/`.dic` pair to UTF-8 from the encoding the `.aff`'s `SET` line names
-/// (UTF-8 when there is none). The pinned packs also use ISO 8859-1, -2, -7 and -15.
+/// (UTF-8 when there is none). The pinned packs also use ISO 8859-1, -2, -7 and -15; dictionaries a
+/// person has of their own also come in ISO 8859-9, KOI8-R and Windows-1251.
 pub fn decode(aff: &[u8], dic: &[u8]) -> Result<(String, String), String> {
     let head = String::from_utf8_lossy(aff.get(..aff.len().min(8192)).unwrap_or_default()).to_string();
     let set = head
@@ -176,6 +205,9 @@ pub fn decode(aff: &[u8], dic: &[u8]) -> Result<(String, String), String> {
         "ISO8859-2" | "ISO-8859-2" => Ok((decode_single_byte(aff, ISO_8859_2_HIGH), decode_single_byte(dic, ISO_8859_2_HIGH))),
         "ISO8859-7" | "ISO-8859-7" => Ok((decode_single_byte(aff, ISO_8859_7_HIGH), decode_single_byte(dic, ISO_8859_7_HIGH))),
         "ISO8859-15" | "ISO-8859-15" => Ok((decode_single_byte(aff, ISO_8859_15_HIGH), decode_single_byte(dic, ISO_8859_15_HIGH))),
+        "ISO8859-9" | "ISO-8859-9" => Ok((decode_latin5(aff), decode_latin5(dic))),
+        "KOI8-R" | "KOI8R" => Ok((decode_high(aff, KOI8_R_HIGH), decode_high(dic, KOI8_R_HIGH))),
+        "CP1251" | "WINDOWS-1251" | "MICROSOFT-CP1251" => Ok((decode_high(aff, CP1251_HIGH), decode_high(dic, CP1251_HIGH))),
         other => Err(format!("unsupported encoding {other}")),
     }
 }
@@ -185,6 +217,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn decodes_the_encodings_of_older_russian_and_turkish_dictionaries() {
+        let (a, d) = decode(b"SET KOI8-R\nTRY \xcf\xc5\n", b"1\n\xa3\xcc\xcb\xc1/A\n").unwrap();
+        assert!(a.contains("TRY ое"), "{a}");
+        assert_eq!(d, "1\nёлка/A\n");
+        let (_, d) = decode(b"SET microsoft-cp1251\n", b"1\n\xb8\xeb\xea\xe0 \xc4\xee\xec\n").unwrap();
+        assert_eq!(d, "1\nёлка Дом\n");
+        let (_, d) = decode(b"SET ISO8859-9\n", b"1\na\xf0a\xe7 \xddstanbul \xfe\xfd\n").unwrap();
+        assert_eq!(d, "1\nağaç İstanbul şı\n");
+        for high in [KOI8_R_HIGH, CP1251_HIGH] {
+            assert_eq!(high.chars().count(), 128);
+        }
+        assert_eq!(decode_high(&[0x98], CP1251_HIGH), "\u{fffd}");
+    }
+
+    #[test]
     fn decodes_latin2_and_utf8() {
         let aff = b"SET ISO8859-2\nTRY a\n";
         let (a, d) = decode(aff, b"2\n\xbf\xf3\xb3w\n").unwrap();
@@ -192,7 +239,7 @@ mod tests {
         assert_eq!(d, "2\nżółw\n");
         let (_, d) = decode("SET UTF-8\n".as_bytes(), "żółw".as_bytes()).unwrap();
         assert_eq!(d, "żółw");
-        assert!(decode(b"SET KOI8-R\n", b"").is_err());
+        assert!(decode(b"SET KOI8-X\n", b"").is_err());
         assert!(decode(b"SET UTF-8\n", b"\xff\xfe").is_err());
     }
 

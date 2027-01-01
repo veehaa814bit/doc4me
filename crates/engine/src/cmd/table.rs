@@ -167,7 +167,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value"?: bool} (true: the first column stands at the right; without a value it toggles)"#)),
         t(CommandSpec::new("table.properties", "Properties", "Table Layout › Table", properties).params(
-            r#"{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "cellWidth"?: pt|null, "valign"?: "top|center|bottom" | null (the table style's), "wrapping"?: "none|around" (or "wrap")} (row, column and cell settings apply to the selected rows, columns and cells, or the caret's; without settings it returns the caret's current ones)"#,
+            r#"{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "columnWidths"?: [pt | null] (every grid column, in order; null shares what the others leave of the table's width), "cellWidth"?: pt|null, "valign"?: "top|center|bottom" | null (the table style's), "wrapping"?: "none|around" (or "wrap"), "keepWithNext"?: bool (every paragraph in the table keeps with the next one), "cellMargins"?: {"top"|"left"|"bottom"|"right"?: pt} (the table's default), "background"?: {"table"|"row"|"cell"?: "RRGGBB" | null}} (row, column and cell settings apply to the selected rows, columns and cells, or the caret's; without settings it returns the caret's current ones)"#,
         )),
         // Word's Cell Options (Table Properties › Cell › Options…) and Table Positioning (Table ›
         // Text wrapping › Positioning…) dialogs.
@@ -351,8 +351,12 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         "allowBreak",
         "headerRow",
         "columnWidth",
+        "columnWidths",
         "cellWidth",
         "valign",
+        "keepWithNext",
+        "cellMargins",
+        "background",
     ];
     if !keys.iter().any(|k| v.get(*k).is_some()) {
         let t = s.doc.table(s.sel.focus.story, &tp).cloned().unwrap_or_default();
@@ -361,6 +365,8 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         let cl = row.and_then(|x| x.cells.get(c));
         if let Some(o) = out.as_object_mut() {
             o.insert("wrapping".into(), json!(if t.props.float.is_some() { "around" } else { "none" }));
+            o.insert("columnWidths".into(), json!(t.grid));
+            o.insert("keepWithNext".into(), json!(keeps_with_next(&t)));
             o.insert("row".into(), row.map(|x| serde_json::to_value(&x.props).unwrap_or(Value::Null)).unwrap_or(Value::Null));
             o.insert("columnWidth".into(), t.grid.get(t.grid_col(r, c)).map_or(Value::Null, |w| json!(w)));
             o.insert("cell".into(), cl.map(|x| serde_json::to_value(&x.props).unwrap_or(Value::Null)).unwrap_or(Value::Null));
@@ -404,6 +410,23 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
     let header = p::bool(v, "headerRow");
     let column_width = p::f32(v, "columnWidth").map(|x| x.clamp(6.0, 1584.0));
     let cell_width = size("cellWidth", 6.0, 1584.0);
+    let keep_with_next = p::bool(v, "keepWithNext");
+    let column_widths = column_widths(v.get("columnWidths"), s.doc.table(s.sel.focus.story, &tp).map_or(0, |t| t.grid.len()))?;
+    let whole = s.doc.table(s.sel.focus.story, &tp).map_or([0.0, 5.4, 0.0, 5.4], |t| table_margins(s, t));
+    // The table's default cell margins; a side left out keeps what it is.
+    let margins = match v.get("cellMargins") {
+        None => None,
+        Some(m) if m.is_object() => {
+            let mut all = whole;
+            for (x, side) in all.iter_mut().zip(["top", "left", "bottom", "right"]) {
+                *x = p::f32(m, side).filter(|f| f.is_finite()).map_or(*x, |f| f.clamp(0.0, 144.0));
+            }
+            Some(all)
+        }
+        Some(_) => return Err(CmdError::Params("`cellMargins` must be an object".into())),
+    };
+    let background = |part: &str| background(v, part);
+    let (table_fill, row_fill, cell_fill) = (background("table")?, background("row")?, background("cell")?);
     let rtl = p::bool(v, "rtl");
     let wrap = |k: &str| match v.get(k) {
         None => Ok(None),
@@ -469,6 +492,18 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(cw) = column_width {
             set_column_widths(t, &cells, cw);
         }
+        if let Some(widths) = &column_widths {
+            set_every_column(t, widths);
+        }
+        if let Some(on) = keep_with_next {
+            set_keep_with_next(t, on);
+        }
+        if let Some(m) = margins {
+            t.props.cell_margins = Some(m);
+        }
+        if let Some(fill) = table_fill {
+            t.props.shading = fill;
+        }
         if let Some(w) = width {
             t.props.width = w;
             t.props.width_pct = None;
@@ -492,6 +527,9 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
             if let Some(h) = header {
                 row.props.header = h;
             }
+            if let Some(fill) = row_fill {
+                row.cells.iter_mut().for_each(|c| c.props.shading = fill);
+            }
         }
         for &(r, c) in &cells {
             let Some(cl) = t.rows.get_mut(r).and_then(|row| row.cells.get_mut(c)) else { continue };
@@ -501,8 +539,74 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
             if let Some(va) = valign {
                 cl.props.valign = va;
             }
+            if let Some(fill) = cell_fill {
+                cl.props.shading = fill;
+            }
         }
     })
+}
+
+/// A `background` colour of `table.properties`: left out, `null` (none) or a colour.
+fn background(v: &Value, part: &str) -> Result<Option<Option<Rgb>>, CmdError> {
+    let Some(b) = v.get("background") else { return Ok(None) };
+    let Some(b) = b.as_object() else { return Err(CmdError::Params("`background` must be an object".into())) };
+    match b.get(part) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(c) => {
+            c.as_str().and_then(Rgb::parse).map(|c| Some(Some(c))).ok_or_else(|| CmdError::Params(format!("`background.{part}` isn't a colour")))
+        }
+    }
+}
+
+/// `columnWidths` of `table.properties`: a width, or `null`, for each of the table's `n` columns.
+fn column_widths(v: Option<&Value>, n: usize) -> Result<Option<Vec<Option<f32>>>, CmdError> {
+    let Some(v) = v else { return Ok(None) };
+    let list = v.as_array().filter(|a| a.len() == n).ok_or_else(|| CmdError::Params(format!("`columnWidths` must be {n} widths, one per column")))?;
+    let width = |x: &Value| match x {
+        Value::Null => Some(None),
+        x => x.as_f64().map(|f| f as f32).filter(|f| f.is_finite()).map(|f| Some(f.clamp(6.0, 1584.0))),
+    };
+    let widths: Option<Vec<_>> = list.iter().map(width).collect();
+    widths.map(Some).ok_or_else(|| CmdError::Params("`columnWidths` must be numbers or null".into()))
+}
+
+/// Set every grid column. The columns without a width share what the others leave of the table's
+/// width, as they shared it before, so the table stays as wide as it was where that fits.
+/// (Behaviour from KhianKrub.)
+fn set_every_column(t: &mut Table, widths: &[Option<f32>]) {
+    let total: f32 = t.grid.iter().sum();
+    let fixed: f32 = widths.iter().flatten().sum();
+    let free: f32 = t.grid.iter().zip(widths).filter(|(_, w)| w.is_none()).map(|(x, _)| *x).sum();
+    let rest = total - fixed;
+    for (x, w) in t.grid.iter_mut().zip(widths) {
+        *x = match w {
+            Some(w) => *w,
+            None if free > 0.0 => (*x * rest / free).clamp(6.0, 1584.0),
+            None => 6.0,
+        };
+    }
+    if (t.grid.iter().sum::<f32>() - total).abs() > 0.01 {
+        t.props.width = None;
+        t.props.width_pct = None;
+    }
+    sync_cell_widths(t);
+}
+
+/// Whether every paragraph in the table's cells keeps with the next one: the table then moves to
+/// the next page with what follows it.
+pub fn keeps_with_next(t: &Table) -> bool {
+    let mut paras = t.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.blocks).filter_map(|b| b.as_para()).peekable();
+    paras.peek().is_some() && paras.all(|p| p.props.keep_next == Some(true))
+}
+
+fn set_keep_with_next(t: &mut Table, on: bool) {
+    for block in t.rows.iter_mut().flat_map(|r| &mut r.cells).flat_map(|c| &mut c.blocks) {
+        if let doc4me_doc::Block::Para(p) = std::sync::Arc::make_mut(block) {
+            p.props.keep_next = on.then_some(true);
+            p.touch();
+        }
+    }
 }
 
 /// The table's default cell margins (top, left, bottom, right): its own, else its style's, else

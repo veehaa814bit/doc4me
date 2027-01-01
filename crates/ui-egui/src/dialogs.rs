@@ -581,6 +581,8 @@ pub struct TableForm {
     pub row_exact: bool,
     pub allow_break: bool,
     pub header_row: bool,
+    /// Every paragraph of the table keeps with the next one.
+    pub keep_with_next: bool,
     pub column_width: f32,
     pub cell_width_on: bool,
     pub cell_width: f32,
@@ -638,6 +640,7 @@ impl TableForm {
             row_exact: row.height_rule == HeightRule::Exact,
             allow_break: whole("allowBreak") && !row.cant_split,
             header_row: whole("headerRow") && row.header,
+            keep_with_next: doc4me_engine::cmd::table::keeps_with_next(t),
             column_width: fin(t.grid.get(t.grid_col(r, c)).copied().unwrap_or(72.0)) / k,
             cell_width_on: whole("cellWidth") && cell.width.is_some(),
             cell_width: fin(cell.width.unwrap_or(72.0)) / k,
@@ -683,6 +686,9 @@ impl TableForm {
         }
         if settled("headerRow") || self.header_row != basis.header_row {
             v.insert("headerRow".into(), json!(self.header_row));
+        }
+        if self.keep_with_next != basis.keep_with_next {
+            v.insert("keepWithNext".into(), json!(self.keep_with_next));
         }
         if moved(self.column_width, basis.column_width) {
             v.insert("columnWidth".into(), json!(self.column_width * k));
@@ -3560,6 +3566,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         });
         ui.end_row();
     });
+    ui.checkbox(&mut f.keep_with_next, tl!("Keep with next"));
     heading(ui, "Row");
     crate::rtl::Grid::new("tp_row").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         part_check(ui, &mut f.mixed, "rowHeight", &mut f.row_height_on, tl!("Specify height:"));

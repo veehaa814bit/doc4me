@@ -889,3 +889,93 @@ fn digits_convert_in_the_whole_document() {
     assert_eq!(s.doc.plain_text(StoryRef::Body), "Order 123\nand 45");
     assert!(s.run("format.thaiDigits", &json!({"scope": "page"})).is_err());
 }
+
+/// Every column of a table at once, the columns left open sharing the rest; the other table
+/// settings that `table.properties` takes.
+#[test]
+fn table_properties_set_every_column_and_keep_with_next() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "insert.table", json!({"rows": 2, "cols": 3}));
+    let table = |s: &Session| s.doc.body.iter().find_map(|b| b.as_table()).unwrap().clone();
+    let total: f32 = table(&s).grid.iter().sum();
+    run(&mut s, "table.properties", json!({"columnWidths": [50, null, 120.5]}));
+    let t = table(&s);
+    assert_eq!((t.grid[0], t.grid[2]), (50.0, 120.5));
+    assert!((t.grid.iter().sum::<f32>() - total).abs() < 0.01, "as wide as before: {:?}", t.grid);
+    assert_eq!(t.rows[1].cells[1].props.width, Some(t.grid[1]));
+    run(&mut s, "table.properties", json!({"columnWidths": [50, 80, 120]}));
+    assert_eq!(table(&s).grid, [50.0, 80.0, 120.0]);
+    assert_eq!(run(&mut s, "table.properties", json!({}))["columnWidths"], json!([50.0, 80.0, 120.0]));
+    // Too little room left: the open columns are as narrow as a column gets, never negative.
+    run(&mut s, "table.properties", json!({"columnWidths": [1e9, null, null]}));
+    assert!(table(&s).grid.iter().all(|w| (6.0..=1584.0).contains(w)), "{:?}", table(&s).grid);
+    let before = table(&s);
+    for bad in [json!([50, 80]), json!([50, 80, "x"]), json!(50), json!([])] {
+        assert!(s.run("table.properties", &json!({"columnWidths": bad})).is_err(), "{bad}");
+    }
+    for bad in [json!({"cellMargins": 3}), json!({"background": "FF0000"}), json!({"background": {"cell": "nope"}})] {
+        assert!(s.run("table.properties", &bad).is_err(), "{bad}");
+    }
+    assert_eq!(table(&s), before, "a refused change leaves the table alone");
+
+    assert_eq!(run(&mut s, "table.properties", json!({}))["keepWithNext"], false);
+    run(
+        &mut s,
+        "table.properties",
+        json!({"keepWithNext": true, "cellMargins": {"left": 3}, "background": {"table": "DDEEFF", "row": "FFFF00", "cell": "00FF00"}}),
+    );
+    let back = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
+    for t in [table(&s), back.body.iter().find_map(|b| b.as_table()).unwrap().clone()] {
+        assert!(crate::cmd::table::keeps_with_next(&t));
+        assert_eq!(t.props.cell_margins, Some([0.0, 3.0, 0.0, 5.4]));
+        let fill = |r: usize, c: usize| t.rows[r].cells[c].props.shading;
+        assert_eq!(t.props.shading, doc4me_doc::Rgb::parse("DDEEFF"));
+        assert_eq!((fill(0, 0), fill(0, 1)), (doc4me_doc::Rgb::parse("00FF00"), doc4me_doc::Rgb::parse("FFFF00")));
+        assert_eq!(fill(1, 0), None);
+    }
+    run(&mut s, "table.properties", json!({"keepWithNext": false, "background": {"cell": null}}));
+    assert!(!crate::cmd::table::keeps_with_next(&table(&s)));
+    assert_eq!(table(&s).rows[0].cells[0].props.shading, None);
+    run(&mut s, "edit.undo", json!({}));
+    assert!(crate::cmd::table::keeps_with_next(&table(&s)));
+}
+
+/// A multilevel list copied to another window keeps its numbers beside a list of that window's own.
+#[test]
+fn a_multilevel_list_pasted_into_another_window_keeps_its_numbers() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("One\nOne.one\nTwo"));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "para.multilevel", json!({}));
+    run(&mut s, "select.text", json!({"text": "One.one"}));
+    run(&mut s, "para.indent", json!({}));
+    let want = labels(&mut s);
+    assert!(want[1].len() > want[0].len() || want[1] != want[0], "a second level: {want:?}");
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "edit.copy", json!({}));
+    let clip = crate::clip_transfer::export(&mut s, Default::default()).unwrap();
+    let mut t = Session::new(doc4me_doc::Document::from_text("Mine\n"));
+    run(&mut t, "para.numbering", json!({}));
+    run(&mut t, "caret.docEnd", json!({}));
+    run(&mut t, "edit.paste", json!({"text": clip.text, "html": clip.html}));
+    let got = labels(&mut t);
+    assert_eq!(got[1..=want.len()], want, "{got:?}");
+    assert_eq!(got[0], "1.", "the window's own list is untouched");
+}
+
+/// The first of several paragraphs pasted from another document keeps its look where a style of
+/// that name looks otherwise here, as the ones after it do.
+#[test]
+fn the_first_pasted_paragraph_keeps_its_style_from_another_document() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("One\nTwo"));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "para.style", json!({"style": "Heading1"}));
+    let id = s.doc.para_at(&Pos::body(0, 0)).unwrap().props.style.clone().unwrap();
+    std::sync::Arc::make_mut(&mut s.doc.styles).styles.iter_mut().find(|st| st.id == id).unwrap().para.space_before = Some(77.0);
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "edit.copy", json!({}));
+    let clip = crate::clip_transfer::export(&mut s, Default::default()).unwrap();
+    let mut t = Session::new(doc4me_doc::Document::new());
+    run(&mut t, "edit.paste", json!({"text": clip.text, "html": clip.html}));
+    let style = |i: usize| t.doc.para_at(&Pos::body(i, 0)).unwrap().props.style.clone();
+    assert_eq!(style(0), style(1), "both bring the same style");
+}

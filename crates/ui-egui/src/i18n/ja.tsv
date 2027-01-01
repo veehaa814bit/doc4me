@@ -4775,3 +4775,4 @@ spacing	Normal	標準
 	charts and diagrams can't be rotated	グラフと図は回転できません
 	Paste into Every Selected Cell	選択した各セルに貼り付け
 	Open each file in one window only	各ファイルを 1 つのウィンドウだけで開く
+	Show comments as markers when the page and the comments don't fit side by side	ページとコメントが横に並びきらないときはコメントを印で表示する

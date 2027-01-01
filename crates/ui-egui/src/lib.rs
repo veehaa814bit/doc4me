@@ -405,6 +405,8 @@ pub struct UiState {
     pub start_screen: bool,
     /// A file another running copy of Doc4Me has open is shown there instead of opening again.
     pub one_window_per_file: bool,
+    /// Comments stand as markers at the page's edge where their balloons don't fit beside it.
+    pub comment_markers: bool,
     /// Linux: the display server to use from the next start.
     pub display_server: ui_commands::DisplayServer,
     /// Where the user put the task panes: `left`, `right` or `float` by pane key.
@@ -548,6 +550,7 @@ impl Default for UiState {
             status_count: Default::default(),
             start_screen: false,
             one_window_per_file: false,
+            comment_markers: false,
             display_server: Default::default(),
             pane_docks: Default::default(),
             pane_rects: Default::default(),
@@ -4089,6 +4092,12 @@ mod tests {
         let basis = g.clone();
         g.rtl = true;
         assert_eq!(g.changes(&basis), json!({"rtl": true}));
+        // So is keeping the table on the page of what follows it.
+        let mut k = basis.clone();
+        k.keep_with_next = true;
+        assert_eq!(k.changes(&basis), json!({"keepWithNext": true}));
+        a.run("table.properties", k.changes(&basis)).unwrap();
+        assert!(dialogs::TableForm::read(&a).unwrap().keep_with_next);
     }
 
     /// Table Properties over several rows: a setting they differ in shows as mixed and stays as it

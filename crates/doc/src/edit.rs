@@ -1651,7 +1651,7 @@ impl Document {
 
     /// Insert a fragment at `pos`; returns the position after the pasted content.
     pub fn insert_fragment(&mut self, pos: &Pos, frag: &Fragment) -> Result<Pos> {
-        self.insert_fragment_inner(pos, frag, false)
+        self.insert_fragment_inner(pos, frag, false, &mut None)
     }
 
     /// [`Document::insert_fragment`] for a fragment cut or copied from this document: a text box
@@ -1659,10 +1659,19 @@ impl Document {
     /// dropped yet) keeps its link (Create Link) to a box still here, as Word keeps the chain. A
     /// copied box still stands alone.
     pub fn insert_fragment_linked(&mut self, pos: &Pos, frag: &Fragment) -> Result<Pos> {
-        self.insert_fragment_inner(pos, frag, true)
+        self.insert_fragment_inner(pos, frag, true, &mut None)
     }
 
-    fn insert_fragment_inner(&mut self, pos: &Pos, frag: &Fragment, same_doc: bool) -> Result<Pos> {
+    /// [`Document::insert_fragment`], or [`Document::insert_fragment_linked`] with `same_doc`, and
+    /// the formatting of the fragment's first paragraph as this document has it: its list and
+    /// style may have another number and name here.
+    pub fn insert_fragment_first(&mut self, pos: &Pos, frag: &Fragment, same_doc: bool) -> Result<(Pos, Option<crate::ParaProps>)> {
+        let mut first = None;
+        let end = self.insert_fragment_inner(pos, frag, same_doc, &mut first)?;
+        Ok((end, first))
+    }
+
+    fn insert_fragment_inner(&mut self, pos: &Pos, frag: &Fragment, same_doc: bool, first_props: &mut Option<crate::ParaProps>) -> Result<Pos> {
         // Tables that would nest deeper than the limit here become their paragraphs.
         let room = MAX_TABLE_DEPTH.saturating_sub(pos.path.depth());
         let mut blocks = Vec::with_capacity(frag.blocks.len());
@@ -1683,6 +1692,7 @@ impl Document {
         let table_para = self.table_style_para(pos);
         let dest_shading = self.para_at(pos).and_then(|p| self.styles.resolve_para_in(&p.props, table_para.as_ref()).shading);
         self.bring_in(&mut blocks, frag, pos.story, same_doc)?;
+        *first_props = blocks.first().and_then(|b| b.as_para()).map(|p| p.props.clone());
         // A table pasted at a paragraph's start stands before it. Splitting at offset zero
         // would leave a new blank paragraph above the table (also in an empty document).
         if pos.off == 0

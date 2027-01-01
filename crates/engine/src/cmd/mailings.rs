@@ -249,7 +249,12 @@ fn insert_field(s: &mut Session, instr: &str, placeholder: &str) -> CmdResult {
 }
 
 /// Parse CSV (RFC 4180-ish: quotes, doubled quotes, commas/semicolons/tabs).
-pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
+///
+/// Every record is later padded to the widest one, so a list whose records times its widest record
+/// pass [`MAX_CELLS`] is refused while it is read: a small hostile file (one very wide record, then
+/// many short ones) never fills the memory. (Behaviour from KhianKrub.)
+pub fn parse_csv(text: &str) -> Result<Vec<Vec<String>>, CmdError> {
+    let mut widest = 0usize;
     // The separator is the one its first record that isn't blank uses most; a quoted name in it can
     // span lines.
     let mut quoted = false;
@@ -285,14 +290,22 @@ pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
         } else if c == '"' {
             q = true;
         } else if c == sep {
-            row.push(std::mem::take(&mut cell));
+            // A record over [`MAX_FIELDS`] is cut there afterwards: one more cell shows it is over.
+            let cell = std::mem::take(&mut cell);
+            if row.len() < MAX_FIELDS {
+                row.push(cell);
+            }
         } else if c == '\n' || c == '\r' {
             if c == '\r' && chars.peek() == Some(&'\n') {
                 chars.next();
             }
             row.push(std::mem::take(&mut cell));
             if row.iter().any(|x| !x.is_empty()) {
+                widest = widest.max(row.len());
                 rows.push(std::mem::take(&mut row));
+                if rows.len().saturating_mul(widest) > MAX_CELLS {
+                    return Err(too_many_cells());
+                }
             } else {
                 row.clear();
             }
@@ -305,14 +318,21 @@ pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
     }
     row.push(cell);
     if row.iter().any(|x| !x.is_empty()) {
+        widest = widest.max(row.len());
         rows.push(row);
     }
-    rows
+    if rows.len().saturating_mul(widest) > MAX_CELLS { Err(too_many_cells()) } else { Ok(rows) }
+}
+
+fn too_many_cells() -> CmdError {
+    CmdError::Failed(format!("the list can't have more than {MAX_CELLS} cells (its records times its widest record)"))
 }
 
 /// Most records and fields a recipient list keeps.
 const MAX_RECORDS: usize = 100_000;
 const MAX_FIELDS: usize = 1_000;
+/// Most cells a list given as text has: its records times its widest record.
+const MAX_CELLS: usize = 10_000_000;
 
 fn cell(x: &Value) -> String {
     match x {
@@ -361,7 +381,7 @@ type SourceRows = Result<(Vec<Vec<String>>, Value), Vec<String>>;
 
 /// The records of a list given as text. Blank lines before the header row aren't records; a list
 /// without a header row keeps them.
-fn source_csv(text: &str, v: &Value) -> Vec<Vec<String>> {
+fn source_csv(text: &str, v: &Value) -> Result<Vec<Vec<String>>, CmdError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let blank = if p::bool(v, "headers") == Some(false) {
         0
@@ -373,7 +393,7 @@ fn source_csv(text: &str, v: &Value) -> Vec<Vec<String>> {
 
 fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
     if let Some(c) = p::str(v, "csv") {
-        return Ok(Ok((source_csv(c, v), Value::Null)));
+        return Ok(Ok((source_csv(c, v)?, Value::Null)));
     }
     let (bytes, ext) = if let Some(d) = p::str(v, "data") {
         let b = super::insert::base64_decode(d.trim()).ok_or_else(|| CmdError::Params("`data` isn't valid base64".into()))?;
@@ -389,7 +409,7 @@ fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
             Some(label) => doc4me_formats::txt::decode_as(&bytes, label).ok_or_else(|| CmdError::Params(format!("unknown `encoding` `{label}`")))?,
             None => crate::io::decode_text(&bytes),
         };
-        return Ok(Ok((source_csv(&text, v), Value::Null)));
+        return Ok(Ok((source_csv(&text, v)?, Value::Null)));
     }
     use doc4me_formats::sheet::{Pick, read_rows, sheet_names};
     let pick = match v.get("sheet") {
@@ -1884,18 +1904,36 @@ mod tests {
     }
 
     #[test]
+    fn a_list_that_would_fill_the_memory_is_refused_while_it_is_read() {
+        // A record of 1,000 fields, then 10,001 of one: ten million cells once padded.
+        let mut text = vec!["x"; MAX_FIELDS].join(",");
+        text.push_str(&"\n1".repeat(MAX_CELLS / MAX_FIELDS));
+        assert!(parse_csv(&text).is_err());
+        let mut s = Session::new(Document::new());
+        assert!(s.run("mailings.recipients", &json!({"csv": text})).is_err());
+        assert!(s.merge.rows.is_empty(), "the list in use stays as it was");
+        // An ordinary long list, and a record over the field limit, are read as before.
+        let long = format!("Name,City{}", "\nAnn,Paris".repeat(50_000));
+        assert_eq!(parse_csv(&long).unwrap().len(), 50_001);
+        let wide = vec!["x"; 5 * MAX_FIELDS].join(",");
+        assert_eq!(parse_csv(&wide).unwrap()[0].len(), MAX_FIELDS + 1);
+        assert!(s.run("mailings.recipients", &json!({"csv": format!("{wide}\n1")})).is_ok());
+        assert_eq!(s.merge.headers.len(), MAX_FIELDS);
+    }
+
+    #[test]
     fn csv_parsing() {
-        let r = parse_csv("Name,City\n\"Smith, Ann\",Paris\r\nBo,\"Oslo \"\"N\"\"\"\n\n");
+        let r = parse_csv("Name,City\n\"Smith, Ann\",Paris\r\nBo,\"Oslo \"\"N\"\"\"\n\n").unwrap();
         assert_eq!(r, vec![vec!["Name", "City"], vec!["Smith, Ann", "Paris"], vec!["Bo", "Oslo \"N\""]]);
-        assert_eq!(parse_csv("a;b\n1;2")[1], vec!["1", "2"]);
+        assert_eq!(parse_csv("a;b\n1;2").unwrap()[1], vec!["1", "2"]);
     }
 
     #[test]
     fn csv_delimiter_comes_from_the_first_record_with_text() {
-        assert_eq!(parse_csv(" \nName,Email\nAda,ada@example.com")[1], ["Name", "Email"]);
-        assert_eq!(parse_csv("\"First, last,\nname\";City\nAnn;Paris\n")[1], ["Ann", "Paris"]);
-        assert_eq!(parse_csv("\r\n\t\r\na;b")[1..], [["a", "b"]]);
-        assert!(parse_csv(" \n \r").iter().all(|r| r.len() == 1));
+        assert_eq!(parse_csv(" \nName,Email\nAda,ada@example.com").unwrap()[1], ["Name", "Email"]);
+        assert_eq!(parse_csv("\"First, last,\nname\";City\nAnn;Paris\n").unwrap()[1], ["Ann", "Paris"]);
+        assert_eq!(parse_csv("\r\n\t\r\na;b").unwrap()[1..], [["a", "b"]]);
+        assert!(parse_csv(" \n \r").unwrap().iter().all(|r| r.len() == 1));
     }
 
     #[test]
@@ -1911,7 +1949,7 @@ mod tests {
 
     #[test]
     fn csv_delimiter_ignores_quoted_text() {
-        let r = parse_csv("\"Name, first, last\";City\nAnn;Paris\n");
+        let r = parse_csv("\"Name, first, last\";City\nAnn;Paris\n").unwrap();
         assert_eq!(r, vec![vec!["Name, first, last", "City"], vec!["Ann", "Paris"]]);
     }
 
