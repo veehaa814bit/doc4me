@@ -681,3 +681,211 @@ fn text_from_file_takes_the_file_itself() {
     assert!(s.run("insert.textFromFile", &json!({"data": "%%%"})).is_err());
     assert!(s.run("insert.textFromFile", &json!({})).is_err());
 }
+
+/// A cell's diagonals: on for the selected cells, off again when all have them, gone with
+/// `none`, kept in the file, and never turning the cell's other lines off.
+#[test]
+fn diagonal_cell_borders_toggle_save_and_draw() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "insert.table", json!({"rows": 2, "cols": 2}));
+    let cell = |s: &Session, r: usize, c: usize| {
+        let (path, ..) = s.sel.focus.path.cell().expect("in a table");
+        s.doc.table(StoryRef::Body, &path).unwrap().rows[r].cells[c].props.clone()
+    };
+    let edges = cell(&s, 0, 0).borders;
+    run(&mut s, "table.borders", json!({"kind": "diagDown", "color": "FF0000"}));
+    run(&mut s, "table.borders", json!({"kind": "diagUp", "style": "double"}));
+    let first = cell(&s, 0, 0);
+    assert_eq!(first.diag_down.and_then(|b| b.color), Some(doc4me_doc::Rgb(255, 0, 0)));
+    assert!(first.diag_up.is_some() && first.borders == edges);
+    assert!(cell(&s, 0, 1).diag_down.is_none(), "only the caret's cell");
+
+    let bytes = doc4me_docx::write(&s.doc).unwrap();
+    let back = doc4me_docx::read(&bytes).unwrap();
+    let (path, ..) = s.sel.focus.path.cell().unwrap();
+    let again = back.table(StoryRef::Body, &path).unwrap();
+    let saved = &again.rows[0].cells[0].props;
+    assert_eq!((saved.diag_down, saved.diag_up), (first.diag_down, first.diag_up));
+
+    run(&mut s, "table.selectTable", json!({}));
+    run(&mut s, "table.borders", json!({"kind": "diagDown"}));
+    assert!(cell(&s, 1, 1).diag_down.is_some(), "one cell lacked it, so all get it");
+    run(&mut s, "table.borders", json!({"kind": "diagDown"}));
+    assert!(cell(&s, 0, 0).diag_down.is_none() && cell(&s, 0, 0).diag_up.is_some());
+    run(&mut s, "table.borders", json!({"kind": "none"}));
+    assert!(cell(&s, 0, 0).diag_up.is_none());
+}
+
+/// The numbering of Thai official documents, level by level, and the numbers in brackets.
+#[test]
+fn thai_list_kinds_number_as_they_say() {
+    use doc4me_doc::numbering::{Counters, ListKind, Numbering};
+    let labels = |kind: &str| -> Vec<String> {
+        let mut n = Numbering::default();
+        let id = n.add_list(ListKind::parse(kind).unwrap());
+        let mut c = Counters::default();
+        (0..5).filter_map(|level| c.next_label(&n, id, level).map(|l| l.0.to_string())).collect()
+    };
+    assert_eq!(labels("hierarchical"), ["1.", "1.1", "1.1.1", "(ก)", "(1)"]);
+    assert_eq!(labels("thaiHierarchical"), ["๑.", "๑.๑", "๑.๑.๑", "(ก)", "(๑)"]);
+    assert_eq!(labels("thaiLegal")[..3], ["๑.", "๑.๑.", "๑.๑.๑."]);
+    assert_eq!(labels("thaiOutline")[..4], ["๑.", "ก.", "(๑)", "(ก)"]);
+    assert_eq!(labels("parenDecimal")[0], "(1)");
+    assert_eq!(labels("parenThaiNumbers")[0], "(๑)");
+    assert_eq!(labels("parenThaiLetters")[0], "(ก)");
+    // Letters past the thirtieth round start over, as Word writes them.
+    assert_eq!(doc4me_doc::section::thai_letters(2001), "ล".repeat(19));
+    assert!(doc4me_doc::section::thai_letters(u32::MAX).chars().count() <= 30);
+}
+
+/// Every diagram layout goes in, draws something inside its frame, and comes back from the file.
+#[test]
+fn every_smart_art_layout_inserts_and_reopens() {
+    use doc4me_doc::smart_art::SmartArtLayout;
+    for layout in SmartArtLayout::ALL {
+        let mut s = Session::new(doc4me_doc::Document::new());
+        run(&mut s, "insert.smartArt", json!({"layout": layout.id()}));
+        let bytes = doc4me_docx::write(&s.doc).unwrap();
+        let mut back = Session::new(doc4me_docx::read(&bytes).unwrap());
+        let (pos, _) = all_objects(&back).into_iter().next().unwrap_or_else(|| panic!("{layout:?}: no diagram"));
+        back.sel = crate::Selection { anchor: pos.clone(), focus: Pos { off: pos.off + 1, ..pos } };
+        let got = crate::cmd::smart_art::selected_smart_art(&back);
+        assert_eq!(got.map(|g| g.layout), Some(layout));
+        run(&mut back, "smartArt.layout", json!({"layout": "process"}));
+    }
+}
+
+/// An alignment tab keeps the text after it at the right margin when the margins change.
+#[test]
+fn an_alignment_tab_follows_the_margin() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "text.insert", json!({"text": "Left"}));
+    assert!(s.run("insert.alignmentTab", &json!({"align": "middle"})).is_err());
+    run(&mut s, "insert.alignmentTab", json!({"leader": "dot"}));
+    run(&mut s, "text.insert", json!({"text": "Right"}));
+    let right = |s: &mut Session| {
+        let l = s.layout();
+        l.caret(&s.sel.focus).expect("a caret").x
+    };
+    let before = right(&mut s);
+    run(&mut s, "layout.margins", json!({"right": 144.0}));
+    assert!((before - right(&mut s) - 72.0).abs() < 1.0, "the text moves with the margin");
+    let back = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
+    assert!(back.body[0].as_para().unwrap().objects.iter().any(|o| matches!(o, InlineObject::PositionalTab { .. })));
+    run(&mut s, "edit.undo", json!({}));
+}
+
+/// A chart or diagram made here moves, resizes, wraps and lines up like a picture, drawn again at
+/// its new size and kept so in the file; it can't be turned.
+#[test]
+fn charts_and_diagrams_move_and_resize() {
+    for (insert, params) in [("insert.chart", json!({"type": "column"})), ("insert.smartArt", json!({"layout": "gear"}))] {
+        let mut s = Session::new(doc4me_doc::Document::new());
+        run(&mut s, insert, params);
+        run(&mut s, "arrange.wrap", json!({"wrap": "square"}));
+        run(&mut s, "arrange.bounds", json!({"page": 0, "x": 150, "y": 200, "width": 180, "height": 120}));
+        let moved = |s: &mut Session| {
+            let (pos, o) = all_objects(s).into_iter().next().expect("the graphic");
+            let InlineObject::Graphic { graphic, .. } = &o else { panic!("{insert}: not a graphic") };
+            assert_eq!((graphic.w, graphic.h), (180.0, 120.0), "{insert}: drawn at the new size");
+            let hit = s.layout().object(&pos, 0).expect("laid out");
+            assert!((hit.rect.x - 150.0).abs() < 1.0 && (hit.rect.y - 200.0).abs() < 1.0, "{insert}: {:?}", hit.rect);
+        };
+        moved(&mut s);
+        run(&mut s, "arrange.bringToFront", json!({}));
+        assert!(s.run("arrange.rotate", &json!({"direction": "right"})).is_err(), "{insert}");
+        moved(&mut Session::new(doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap()));
+    }
+}
+
+/// A recipient list under Thai headings is addressed and greeted in Thai; one under English
+/// headings as before, whatever the names.
+#[test]
+fn a_thai_recipient_list_is_greeted_in_thai() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(
+        &mut s,
+        "mailings.recipients",
+        json!({"csv": "คำนำหน้า,ชื่อ,นามสกุล,ที่อยู่,อำเภอ,จังหวัด,รหัสไปรษณีย์\nนาย,สมชาย,ใจดี,1 ถนนสุขใจ,เมือง,เชียงใหม่,50000\n,,,,,,"}),
+    );
+    run(&mut s, "mailings.addressBlock", json!({}));
+    run(&mut s, "mailings.greetingLine", json!({}));
+    run(&mut s, "mailings.preview", json!({"value": true}));
+    let text = serde_json::to_string(&s.doc.body).unwrap();
+    for part in ["นายสมชาย ใจดี", "1 ถนนสุขใจ", "เมือง, เชียงใหม่ 50000", "เรียน นายสมชาย ใจดี"]
+    {
+        assert!(text.contains(part), "{part} in {text}");
+    }
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "mailings.recipients", json!({"csv": "FirstName,LastName\nสมชาย,ใจดี"}));
+    run(&mut s, "mailings.greetingLine", json!({}));
+    run(&mut s, "mailings.preview", json!({"value": true}));
+    assert!(serde_json::to_string(&s.doc.body).unwrap().contains("Dear สมชาย ใจดี,"));
+}
+
+/// Text pasted into every selected cell, where Paste fills the first; one undo step.
+#[test]
+fn a_copy_pastes_into_every_selected_cell() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "insert.table", json!({"rows": 2, "cols": 2}));
+    assert!(s.run("edit.pasteIntoCells", &json!({"text": "x"})).is_err(), "no cells are selected");
+    run(&mut s, "table.selectTable", json!({}));
+    run(&mut s, "edit.pasteIntoCells", json!({"text": "x"}));
+    let texts = |s: &Session| {
+        let t = s.doc.body.iter().find_map(|b| b.as_table()).expect("a table");
+        let cell = |c: &doc4me_doc::Cell| c.blocks.iter().filter_map(|b| b.as_para()).map(|p| p.text.clone()).collect::<Vec<_>>().join("|");
+        t.rows.iter().flat_map(|r| &r.cells).map(cell).collect::<Vec<_>>()
+    };
+    assert_eq!(texts(&s), ["x"; 4]);
+    run(&mut s, "table.selectTable", json!({}));
+    run(&mut s, "edit.pasteIntoCells", json!({"text": "ab", "html": "<p>a<b>b</b></p>"}));
+    assert_eq!(texts(&s), ["ab"; 4]);
+    s.undo();
+    assert_eq!(texts(&s), ["x"; 4], "one undo step");
+}
+
+/// The copy of commented text has a comment of its own, with its replies: deleting it leaves the
+/// original. Part of the commented text takes none along.
+#[test]
+fn copied_text_brings_a_comment_of_its_own() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "document.setText", json!({"text": "Before noted after\nTarget"}));
+    run(&mut s, "select.text", json!({"text": "noted"}));
+    let id = run(&mut s, "review.newComment", json!({"text": "original"}))["id"].as_u64().unwrap();
+    run(&mut s, "review.reply", json!({"id": id, "text": "agreed"}));
+    run(&mut s, "select.text", json!({"text": "noted"}));
+    run(&mut s, "edit.copy", json!({}));
+    let end = s.doc.end_of(StoryRef::Body);
+    run(&mut s, "caret.set", json!({"pos": end}));
+    run(&mut s, "edit.paste", json!({}));
+    assert_eq!(s.doc.comments.len(), 4, "the comment and its reply");
+    let copy = s.doc.comments.iter().find(|(k, c)| u64::from(**k) != id && c.parent.is_none()).map(|(k, _)| *k).unwrap();
+    run(&mut s, "review.deleteComment", json!({"id": copy}));
+    assert_eq!(s.doc.comments.len(), 2);
+    assert!(s.doc.comments.contains_key(&(id as u32)));
+    // A few letters of it: no comment.
+    run(&mut s, "select.text", json!({"text": "not"}));
+    run(&mut s, "edit.copy", json!({}));
+    let end = s.doc.end_of(StoryRef::Body);
+    run(&mut s, "caret.set", json!({"pos": end}));
+    run(&mut s, "edit.paste", json!({}));
+    assert_eq!(s.doc.comments.len(), 2);
+    // To another document, by way of the system clipboard.
+    run(&mut s, "select.text", json!({"text": "noted"}));
+    run(&mut s, "edit.copy", json!({}));
+    let html = crate::clip_transfer::export(&mut s, Default::default()).unwrap().html;
+    let mut t = Session::new(doc4me_doc::Document::new());
+    run(&mut t, "edit.paste", json!({"text": "noted", "html": html}));
+    assert_eq!(t.doc.comments.len(), 2);
+}
+
+/// Digits convert in the whole document when asked; otherwise where the caret or selection is.
+#[test]
+fn digits_convert_in_the_whole_document() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("Order 123\nand 45"));
+    run(&mut s, "format.thaiDigits", json!({"scope": "document"}));
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "Order \u{0E51}\u{0E52}\u{0E53}\nand \u{0E54}\u{0E55}");
+    run(&mut s, "format.arabicDigits", json!({"scope": "document"}));
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "Order 123\nand 45");
+    assert!(s.run("format.thaiDigits", &json!({"scope": "page"})).is_err());
+}

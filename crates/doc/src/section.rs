@@ -423,6 +423,7 @@ fn repeated_letter(alphabet: &[char], n: u32) -> String {
 /// Thai letter numbering: ก ข ค ง … ฮ, the consonants in alphabetical order without ฃ, ฅ and ฆ,
 /// as Thai lists and multiple-choice answers are lettered (41 letters, like CSS
 /// `thai-alphabetic`); past ฮ the letters double (กก, ขข …), like `aa`, `bb` in Latin lists.
+/// The repeats start over after 30, as Word's do: item 2001 is ล written 19 times.
 pub fn thai_letters(n: u32) -> String {
     const LETTERS: [char; 41] = [
         'ก', 'ข', 'ค', 'ง', 'จ', 'ฉ', 'ช', 'ซ', 'ฌ', 'ญ', 'ฎ', 'ฏ', 'ฐ', 'ฑ', 'ฒ', 'ณ', 'ด', 'ต', 'ถ', 'ท', 'ธ', 'น', 'บ', 'ป', 'ผ', 'ฝ', 'พ', 'ฟ',
@@ -432,8 +433,7 @@ pub fn thai_letters(n: u32) -> String {
         return String::new();
     }
     let len = LETTERS.len() as u32;
-    let n = n.min(len * 30);
-    let k = (n - 1) / len + 1;
+    let k = ((n - 1) / len) % 30 + 1;
     let c = LETTERS.get(((n - 1) % len) as usize).copied().unwrap_or('ก');
     std::iter::repeat_n(c, k as usize).collect()
 }

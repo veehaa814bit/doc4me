@@ -1,0 +1,170 @@
+# Names of shapes and descriptions of diagrams, in the languages that have them so far.
+# English	th	it (an empty cell shows the English)
+"Not Allowed" Symbol	สัญลักษณ์ "ห้าม"	Simbolo di divieto
+Arc	ส่วนโค้ง	Arco
+Arrow: Bent	ลูกศร: หักงอ	Freccia: piegata
+Arrow: Bent-Up	ลูกศร: หักขึ้น	Freccia: piegata in su
+Arrow: Chevron	ลูกศร: บั้ง	Freccia: gallone
+Arrow: Circular	ลูกศร: วงกลม	Freccia: circolare
+Arrow: Circular Counter-clockwise	ลูกศร: วงกลมทวนเข็มนาฬิกา	Freccia: circolare antioraria
+Arrow: Circular Two-headed	ลูกศร: วงกลมสองหัว	Freccia: circolare a due punte
+Arrow: Curved Down	ลูกศร: โค้งลง	Freccia: curva in giù
+Arrow: Curved Left	ลูกศร: โค้งซ้าย	Freccia: curva a sinistra
+Arrow: Curved Right	ลูกศร: โค้งขวา	Freccia: curva a destra
+Arrow: Curved Up	ลูกศร: โค้งขึ้น	Freccia: curva in su
+Arrow: Down	ลูกศร: ลง	Freccia: giù
+Arrow: Left	ลูกศร: ซ้าย	Freccia: sinistra
+Arrow: Left-Right	ลูกศร: ซ้าย-ขวา	Freccia: sinistra-destra
+Arrow: Left-Right-Up	ลูกศร: ซ้าย-ขวา-ขึ้น	Freccia: sinistra-destra-su
+Arrow: Left-Up	ลูกศร: ซ้าย-ขึ้น	Freccia: sinistra-su
+Arrow: Notched Right	ลูกศร: ขวามีรอยบาก	Freccia: a destra con tacca
+Arrow: Pentagon	ลูกศร: ห้าเหลี่ยม	Freccia: pentagono
+Arrow: Quad	ลูกศร: สี่ทิศ	Freccia: quadrupla
+Arrow: Right	ลูกศร: ขวา	Freccia: destra
+Arrow: Striped Right	ลูกศร: ขวามีแถบ	Freccia: a destra a strisce
+Arrow: Swoosh	ลูกศร: โค้งพุ่ง	Freccia: swoosh
+Arrow: U-Turn	ลูกศร: กลับรถ	Freccia: inversione a U
+Arrow: Up	ลูกศร: ขึ้น	Freccia: su
+Arrow: Up-Down	ลูกศร: ขึ้น-ลง	Freccia: su-giù
+Bevel	ขอบนูน	Smusso
+Block Arc	ส่วนโค้งทึบ	Arco a blocco
+Callout: Bent Line	คำอธิบาย: เส้นหักมุม	Callout: linea piegata
+Callout: Bent Line with Accent Bar	คำอธิบาย: เส้นหักมุมมีแถบเน้น	Callout: linea piegata con barra di risalto
+Callout: Bent Line with Border and Accent Bar	คำอธิบาย: เส้นหักมุมมีขอบและแถบเน้น	Callout: linea piegata con bordo e barra di risalto
+Callout: Bent Line with No Border	คำอธิบาย: เส้นหักมุมไม่มีขอบ	Callout: linea piegata senza bordo
+Callout: Double Bent Line	คำอธิบาย: เส้นหักมุมสองครั้ง	Callout: doppia linea piegata
+Callout: Double Bent Line with Accent Bar	คำอธิบาย: เส้นหักมุมสองครั้งมีแถบเน้น	Callout: doppia linea piegata con barra di risalto
+Callout: Double Bent Line with Border and Accent Bar	คำอธิบาย: เส้นหักมุมสองครั้งมีขอบและแถบเน้น	Callout: doppia linea piegata con bordo e barra di risalto
+Callout: Double Bent Line with No Border	คำอธิบาย: เส้นหักมุมสองครั้งไม่มีขอบ	Callout: doppia linea piegata senza bordo
+Callout: Down Arrow	คำอธิบาย: ลูกศรลง	Callout: freccia giù
+Callout: Left Arrow	คำอธิบาย: ลูกศรซ้าย	Callout: freccia a sinistra
+Callout: Left-Right Arrow	คำอธิบาย: ลูกศรซ้าย-ขวา	Callout: freccia sinistra-destra
+Callout: Line	คำอธิบาย: เส้น	Callout: linea
+Callout: Line with Accent Bar	คำอธิบาย: เส้นมีแถบเน้น	Callout: linea con barra di risalto
+Callout: Line with Border and Accent Bar	คำอธิบาย: เส้นมีขอบและแถบเน้น	Callout: linea con bordo e barra di risalto
+Callout: Line with No Border	คำอธิบาย: เส้นไม่มีขอบ	Callout: linea senza bordo
+Callout: Quad Arrow	คำอธิบาย: ลูกศรสี่ทิศ	Callout: freccia quadrupla
+Callout: Right Arrow	คำอธิบาย: ลูกศรขวา	Callout: freccia a destra
+Callout: Up Arrow	คำอธิบาย: ลูกศรขึ้น	Callout: freccia su
+Callout: Up-Down Arrow	คำอธิบาย: ลูกศรขึ้น-ลง	Callout: freccia su-giù
+Chart Marker: Cross Lines	เครื่องหมายแผนภูมิ: เส้นไขว้	Indicatore di grafico: linee incrociate
+Chart Marker: Plus Lines	เครื่องหมายแผนภูมิ: เส้นบวก	Indicatore di grafico: linee più
+Chart Marker: Star Lines	เครื่องหมายแผนภูมิ: เส้นดาว	Indicatore di grafico: linee a stella
+Chord	คอร์ดวงกลม	Corda
+Cloud	เมฆ	Nuvola
+Corner Tabs: Quarter Circles	แถบมุม: หนึ่งในสี่วงกลม	Linguette d'angolo: quarti di cerchio
+Corner Tabs: Squares	แถบมุม: สี่เหลี่ยม	Linguette d'angolo: quadrati
+Corner Tabs: Triangles	แถบมุม: สามเหลี่ยม	Linguette d'angolo: triangoli
+Cross	กากบาท	Croce
+Cube	ลูกบาศก์	Cubo
+Cylinder	ทรงกระบอก	Cilindro
+Decagon	สิบเหลี่ยม	Decagono
+Diagonal Stripe	แถบทแยง	Striscia diagonale
+Division Sign	เครื่องหมายหาร	Segno di divisione
+Dodecagon	สิบสองเหลี่ยม	Dodecagono
+Donut	วงแหวน	Ciambella
+Double Brace	วงเล็บปีกกาคู่	Graffa doppia
+Double Bracket	วงเล็บคู่	Parentesi quadra doppia
+Double Wave	คลื่นคู่	Onda doppia
+Equals	เครื่องหมายเท่ากับ	Uguale
+Explosion: 14 Points	ระเบิด: 14 แฉก	Esplosione: 14 punte
+Explosion: 8 Points	ระเบิด: 8 แฉก	Esplosione: 8 punte
+Flowchart: Alternate Process	ผังงาน: กระบวนการทางเลือก	Diagramma di flusso: processo alternativo
+Flowchart: Card	ผังงาน: บัตร	Diagramma di flusso: scheda
+Flowchart: Collate	ผังงาน: เรียงชุด	Diagramma di flusso: fascicola
+Flowchart: Connector	ผังงาน: จุดเชื่อม	Diagramma di flusso: connettore
+Flowchart: Data	ผังงาน: ข้อมูล	Diagramma di flusso: dati
+Flowchart: Decision	ผังงาน: การตัดสินใจ	Diagramma di flusso: decisione
+Flowchart: Delay	ผังงาน: หน่วงเวลา	Diagramma di flusso: ritardo
+Flowchart: Direct Access Storage	ผังงาน: หน่วยเก็บแบบเข้าถึงโดยตรง	Diagramma di flusso: archivio ad accesso diretto
+Flowchart: Display	ผังงาน: การแสดงผล	Diagramma di flusso: visualizzazione
+Flowchart: Document	ผังงาน: เอกสาร	Diagramma di flusso: documento
+Flowchart: Extract	ผังงาน: แยกออก	Diagramma di flusso: estrai
+Flowchart: Internal Storage	ผังงาน: หน่วยเก็บภายใน	Diagramma di flusso: archivio interno
+Flowchart: Magnetic Disk	ผังงาน: ดิสก์แม่เหล็ก	Diagramma di flusso: disco magnetico
+Flowchart: Manual Input	ผังงาน: ป้อนข้อมูลด้วยมือ	Diagramma di flusso: input manuale
+Flowchart: Manual Operation	ผังงาน: ทำงานด้วยมือ	Diagramma di flusso: operazione manuale
+Flowchart: Merge	ผังงาน: รวม	Diagramma di flusso: unisci
+Flowchart: Multidocument	ผังงาน: หลายเอกสาร	Diagramma di flusso: multidocumento
+Flowchart: Off-page Connector	ผังงาน: จุดเชื่อมต่างหน้า	Diagramma di flusso: connettore fuori pagina
+Flowchart: Offline Storage	ผังงาน: หน่วยเก็บนอกระบบ	Diagramma di flusso: archivio offline
+Flowchart: Or	ผังงาน: หรือ	Diagramma di flusso: o
+Flowchart: Predefined Process	ผังงาน: กระบวนการที่กำหนดไว้	Diagramma di flusso: processo predefinito
+Flowchart: Preparation	ผังงาน: การเตรียมการ	Diagramma di flusso: preparazione
+Flowchart: Process	ผังงาน: กระบวนการ	Diagramma di flusso: processo
+Flowchart: Punched Tape	ผังงาน: เทปเจาะรู	Diagramma di flusso: nastro perforato
+Flowchart: Sequential Access Storage	ผังงาน: หน่วยเก็บแบบลำดับ	Diagramma di flusso: archivio ad accesso sequenziale
+Flowchart: Sort	ผังงาน: เรียงลำดับ	Diagramma di flusso: ordina
+Flowchart: Stored Data	ผังงาน: ข้อมูลที่เก็บไว้	Diagramma di flusso: dati memorizzati
+Flowchart: Summing Junction	ผังงาน: จุดรวม	Diagramma di flusso: giunzione di somma
+Flowchart: Terminator	ผังงาน: จุดเริ่มต้น/สิ้นสุด	Diagramma di flusso: terminatore
+Folded Corner	มุมพับ	Angolo piegato
+Gear: 6 Teeth	เฟือง: 6 ซี่	Ingranaggio: 6 denti
+Gear: 9 Teeth	เฟือง: 9 ซี่	Ingranaggio: 9 denti
+Half Frame	กรอบครึ่ง	Mezza cornice
+Heptagon	เจ็ดเหลี่ยม	Ettagono
+Hexagon	หกเหลี่ยม	Esagono
+Isosceles Triangle	สามเหลี่ยมหน้าจั่ว	Triangolo isoscele
+L-Shape	รูปตัว L	Forma a L
+Left Brace	วงเล็บปีกกาซ้าย	Graffa sinistra
+Left Bracket	วงเล็บซ้าย	Parentesi quadra sinistra
+Lightning Bolt	สายฟ้า	Fulmine
+Minus Sign	เครื่องหมายลบ	Segno meno
+Moon	ดวงจันทร์	Luna
+Multiplication Sign	เครื่องหมายคูณ	Segno di moltiplicazione
+Not Equal	เครื่องหมายไม่เท่ากับ	Diverso
+Octagon	แปดเหลี่ยม	Ottagono
+Parallelogram	สี่เหลี่ยมด้านขนาน	Parallelogramma
+Partial Circle	วงกลมบางส่วน	Cerchio parziale
+Plaque	ป้าย	Targa
+Plus Sign	เครื่องหมายบวก	Segno più
+Quarter Wedge	ลิ่มหนึ่งในสี่	Quarto di spicchio
+Rectangle: Diagonal Corners Rounded	สี่เหลี่ยมผืนผ้า: มุมทแยงมน	Rettangolo: angoli diagonali arrotondati
+Rectangle: Diagonal Corners Snipped	สี่เหลี่ยมผืนผ้า: ตัดมุมทแยง	Rettangolo: angoli diagonali tagliati
+Rectangle: Rounded Corners	สี่เหลี่ยมผืนผ้า: มุมมน	Rettangolo: angoli arrotondati
+Rectangle: Single Corner Rounded	สี่เหลี่ยมผืนผ้า: มนมุมเดียว	Rettangolo: un angolo arrotondato
+Rectangle: Single Corner Snipped	สี่เหลี่ยมผืนผ้า: ตัดมุมเดียว	Rettangolo: un angolo tagliato
+Rectangle: Top Corners One Rounded and One Snipped	สี่เหลี่ยมผืนผ้า: มุมบนมนหนึ่ง ตัดหนึ่ง	Rettangolo: angoli superiori, uno arrotondato e uno tagliato
+Rectangle: Top Corners Rounded	สี่เหลี่ยมผืนผ้า: มุมบนมน	Rettangolo: angoli superiori arrotondati
+Rectangle: Top Corners Snipped	สี่เหลี่ยมผืนผ้า: ตัดมุมบน	Rettangolo: angoli superiori tagliati
+Regular Pentagon	ห้าเหลี่ยมด้านเท่า	Pentagono regolare
+Ribbon: Curved and Tilted Down	ริบบิ้น: โค้งเอียงลง	Nastro: curvo e inclinato in giù
+Ribbon: Curved and Tilted Up	ริบบิ้น: โค้งเอียงขึ้น	Nastro: curvo e inclinato in su
+Ribbon: Left-Right Fold	ริบบิ้น: พับซ้าย-ขวา	Nastro: piega sinistra-destra
+Ribbon: Tilted Down	ริบบิ้น: เอียงลง	Nastro: inclinato in giù
+Ribbon: Tilted Up	ริบบิ้น: เอียงขึ้น	Nastro: inclinato in su
+Right Brace	วงเล็บปีกกาขวา	Graffa destra
+Right Bracket	วงเล็บขวา	Parentesi quadra destra
+Right Triangle	สามเหลี่ยมมุมฉาก	Triangolo rettangolo
+Scroll: Horizontal	ม้วนกระดาษ: แนวนอน	Rotolo: orizzontale
+Scroll: Vertical	ม้วนกระดาษ: แนวตั้ง	Rotolo: verticale
+Shows a tree from left to right.	แสดงลำดับชั้นจากซ้ายไปขวา	
+Shows events in order along a line.	แสดงเหตุการณ์ตามลำดับบนเส้นเวลา	
+Shows ideas that drive one another, as gears.	แสดงแนวคิดที่ขับเคลื่อนกันและกันเป็นรูปเฟือง	
+Shows items as rings around a centre, from the outside in.	แสดงรายการเป็นวงแหวนรอบจุดศูนย์กลาง จากด้านนอกเข้าด้านใน	
+Shows items as wide bars, one under another, with their sub-points.	แสดงรายการเป็นแถบกว้างเรียงลงมา พร้อมหัวข้อย่อย	
+Shows items that combine into one result, through a funnel.	แสดงรายการที่รวมกันเป็นผลลัพธ์เดียวผ่านกรวย	
+Shows overlapping ideas as circles in a row.	แสดงแนวคิดที่ซ้อนทับกันเป็นวงกลมเรียงแถว	
+Shows parts that narrow down, largest at the top.	แสดงส่วนที่แคบลงเรื่อย ๆ โดยส่วนใหญ่ที่สุดอยู่ด้านบน	
+Shows steps in order as arrow-shaped chevrons.	แสดงขั้นตอนตามลำดับเป็นรูปลูกศรบั้ง	
+Shows steps in order from top to bottom.	แสดงขั้นตอนตามลำดับจากบนลงล่าง	
+Shows who reports to whom in an organization.	แสดงสายการบังคับบัญชาในองค์กร	
+Smiley Face	หน้ายิ้ม	Faccina sorridente
+Speech Bubble: Oval	กรอบคำพูด: วงรี	Fumetto: ovale
+Speech Bubble: Rectangle	กรอบคำพูด: สี่เหลี่ยม	Fumetto: rettangolare
+Speech Bubble: Rectangle with Corners Rounded	กรอบคำพูด: สี่เหลี่ยมมุมมน	Fumetto: rettangolare con angoli arrotondati
+Star: 10 Points	ดาว: 10 แฉก	Stella: 10 punte
+Star: 12 Points	ดาว: 12 แฉก	Stella: 12 punte
+Star: 16 Points	ดาว: 16 แฉก	Stella: 16 punte
+Star: 24 Points	ดาว: 24 แฉก	Stella: 24 punte
+Star: 32 Points	ดาว: 32 แฉก	Stella: 32 punte
+Star: 4 Points	ดาว: 4 แฉก	Stella: 4 punte
+Star: 5 Points	ดาว: 5 แฉก	Stella: 5 punte
+Star: 6 Points	ดาว: 6 แฉก	Stella: 6 punte
+Star: 7 Points	ดาว: 7 แฉก	Stella: 7 punte
+Star: 8 Points	ดาว: 8 แฉก	Stella: 8 punte
+Sun	ดวงอาทิตย์	Sole
+Teardrop	หยดน้ำ	Goccia
+Thought Bubble: Cloud	กรอบความคิด: เมฆ	Nuvoletta di pensiero: nuvola
+Trapezoid	สี่เหลี่ยมคางหมู	Trapezio
+Trapezoid: Uneven Sides	สี่เหลี่ยมคางหมู: ด้านไม่เท่า	Trapezio: lati disuguali

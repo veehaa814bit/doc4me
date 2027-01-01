@@ -1457,6 +1457,18 @@ impl Session {
         )
     }
 
+    /// The paragraphs inside the cell at `cell` (its path), each whole, in order.
+    pub(crate) fn table_text_ranges_in(&self, story: StoryRef, cell: &[u32]) -> Option<Vec<(Pos, Pos)>> {
+        let paths = self.doc.para_paths(story).into_iter().filter(|path| path.0.starts_with(cell));
+        paths
+            .map(|path| {
+                let len = self.doc.para(story, &path)?.len();
+                let a = Pos { story, path, off: 0 };
+                Some((a.clone(), Pos { off: len, ..a }))
+            })
+            .collect()
+    }
+
     /// The stretches of text selected: the text of each selected cell, each row of a column block, or else the one
     /// stretch between the selection's ends. The cells of a column have the cells beside them between them.
     pub fn selected_pieces(&self) -> Vec<(Pos, Pos)> {

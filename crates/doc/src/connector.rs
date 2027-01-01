@@ -169,6 +169,9 @@ pub struct ShapeExtra {
     /// [`DEFAULT_FRAME`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub corner: Option<u32>,
+    /// A [`ShapeKind::Preset`]'s adjust values, as its file has them; empty for the usual ones.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub adjust: Vec<crate::preset::Adjust>,
     /// A horizontal rule (VML `o:hr`: a web page's `<hr>` pasted into Word): it takes its whole
     /// line, and is drawn across [`HorizontalRule::pct`] of it or at the shape's own width.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -434,6 +437,14 @@ pub fn sites(kind: ShapeKind, w: f32, h: f32) -> Vec<(f32, f32)> {
         ShapeKind::RightTriangle => vec![(0.0, 0.0), (0.0, cy), (0.0, h), (cx, h), (w, h), (cx, cy)],
         ShapeKind::Triangle => vec![(cx, 0.0), (cx / 2.0, cy), (0.0, h), (cx, h), (w, h), (cx + cx / 2.0, cy)],
         ShapeKind::Line | ShapeKind::StraightConnector | ShapeKind::ElbowConnector | ShapeKind::CurvedConnector => vec![(0.0, 0.0), (w, h)],
+        // Where the standard puts them; a shape without any takes a box's.
+        ShapeKind::Preset(id) => {
+            let own: Vec<(f32, f32)> = id
+                .geometry(f64::from(w), f64::from(h), &[])
+                .map(|g| g.sites.iter().filter(|p| p.is_finite()).map(|p| (p.x as f32, p.y as f32)).collect())
+                .unwrap_or_default();
+            if own.is_empty() { vec![(cx, 0.0), (0.0, cy), (cx, h), (w, cy)] } else { own }
+        }
         _ => vec![(cx, 0.0), (0.0, cy), (cx, h), (w, cy)],
     }
 }

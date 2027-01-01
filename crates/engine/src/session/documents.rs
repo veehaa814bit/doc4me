@@ -559,6 +559,11 @@ impl Session {
         Ok(r)
     }
 
+    /// The files of the open documents that have one.
+    pub fn document_paths(&self) -> impl Iterator<Item = &FsPath> {
+        self.path.as_deref().into_iter().chain(self.others.iter().filter_map(|d| d.path.as_deref()))
+    }
+
     /// The open document saved at `path`, if any: the same file reached by another spelling
     /// (`./a.docx`, a symbolic link) counts on desktop.
     pub fn find_open(&self, path: &FsPath) -> Option<u64> {

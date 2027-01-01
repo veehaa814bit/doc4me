@@ -242,7 +242,10 @@ fn kind_of(prst: &str) -> Option<ShapeKind> {
         "heart" => ShapeKind::Heart,
         "leftArrow" | "upArrow" | "downArrow" | "leftRightArrow" | "upDownArrow" | "chevron" | "homePlate" | "hexagon" | "pentagon" | "trapezoid"
         | "parallelogram" | "rtTriangle" | "pie" | "blockArc" => return None,
-        _ => ShapeKind::Rectangle,
+        _ => match ShapeKind::from_preset(prst) {
+            Some(k @ ShapeKind::Preset(_)) => k,
+            _ => ShapeKind::Rectangle,
+        },
     })
 }
 

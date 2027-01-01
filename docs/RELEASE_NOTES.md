@@ -13,6 +13,19 @@
 - Right-click a table of contents or a table of figures to update only its page numbers and keep what you typed. Right-click a caption to renumber the captions or remove it.
 - A long table can repeat its caption at the top of each further page, as "Table 1 (continued)" or "ตารางที่ 1 (ต่อ)". Right-click the table and choose Repeat Caption on Next Page. It is off until you choose it.
 - AutoCorrect Options has a new choice for Thai: a vowel or tone mark typed over another replaces it. It is off by default.
+- Insert › Shapes has the other standard shapes of the .docx format, by category. A file that uses one shows it as drawn, not as a box.
+- Table cells can have diagonal borders. Lists can be numbered with Thai letters, Thai digits or Thai words.
+- SmartArt has 11 more layouts, including an organization chart, a timeline, a funnel and gears.
+- Charts and diagrams can be dragged and resized on the page.
+- The Selection pane can rename, hide, lock, reorder, ungroup and delete objects.
+- The font list can keep fonts you pin at the top and show only fonts from SIPA, TLWG or Google.
+- Header and footer tools can insert an alignment tab: left, center or right.
+- A recipient list with Thai headings is matched by itself, and its greeting line is in Thai.
+- Paste into Every Selected Cell fills all the selected table cells. Right-click two or more selected cells to find it.
+- Converting to Thai or Arabic digits can cover the whole document, through the command's `scope`.
+- A picture's transparency can be any percentage, in the picture pane.
+- File › Options › General has Open each file in one window only. It is off by default.
+- Fixed: a pasted copy of commented text shared its comment with the original, so deleting one comment deleted both. The copy now gets its own comment.
 - A table row now splits across pages when one cell's text starts below the page's end, instead of moving over whole.
 - A STYLEREF field that finds no text now says "Error: no paragraph in this style."
 - Text pasted from a dark web page or program no longer comes out white on a white page. Doc4Me changes colours that can't be read where they land, and keeps colours that can.

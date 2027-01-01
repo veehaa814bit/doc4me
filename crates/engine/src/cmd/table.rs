@@ -58,7 +58,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"color": "RRGGBB" | null}"#)),
         t(CommandSpec::new("table.borders", "Borders", "Table Design › Borders", borders)
-            .params(r#"{"kind": "all|outside|inside|insideHorizontal|insideVertical|none|top|bottom|left|right", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave|none", "width"?: pt, "color"?: "RRGGBB", "scope"?: "selection|table"} (an explicit cell selection is respected; without one the legacy default is the whole table)"#)),
+            .params(r#"{"kind": "all|outside|inside|insideHorizontal|insideVertical|none|top|bottom|left|right|diagDown|diagUp" (the last two: a line across each selected cell, off again when all have it), "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave|none", "width"?: pt, "color"?: "RRGGBB", "scope"?: "selection|table"} (an explicit cell selection is respected; without one the legacy default is the whole table)"#)),
         t(CommandSpec::new("table.cellAlign", "Alignment", "Table Layout › Alignment", |s, v| {
             let (h, va) = match p::str(v, "value").unwrap_or("topLeft") {
                 "topLeft" => (Align::Left, VAlign::Top),
@@ -1460,7 +1460,9 @@ pub(crate) fn shade_cells(s: &mut Session, color: Option<Rgb>) -> CmdResult {
 
 pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
     let kind = p::str(v, "kind").unwrap_or("all");
-    if !["all", "outside", "inside", "insideHorizontal", "insideVertical", "none", "top", "bottom", "left", "right"].contains(&kind) {
+    if !["all", "outside", "inside", "insideHorizontal", "insideVertical", "none", "top", "bottom", "left", "right", "diagDown", "diagUp"]
+        .contains(&kind)
+    {
         return Err(CmdError::Params(format!("unknown border kind `{kind}`")));
     }
     let style = p::str(v, "style").unwrap_or("single");
@@ -1478,10 +1480,30 @@ pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         Border { style, width: p::f32(v, "width").unwrap_or(0.5).clamp(0.25, 6.0), color: p::str(v, "color").and_then(Rgb::parse), space: 0.0 }
     };
+    // The diagonals belong to the cells themselves, and go when every one of them has it.
+    if let Some(down) = matches!(kind, "diagDown" | "diagUp").then_some(kind == "diagDown") {
+        let (tp, _, _) = cell(s)?;
+        let t = s.doc.table(s.sel.focus.story, &tp).ok_or_else(|| CmdError::Disabled("the cursor isn't in a table".into()))?;
+        let cells = if scope == Some("table") {
+            t.rows.iter().enumerate().flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c))).collect()
+        } else {
+            selected_cells(s)
+        };
+        let has = |c: &doc4me_doc::Cell| if down { c.props.diag_down } else { c.props.diag_up }.is_some_and(|b| b.is_visible());
+        let all = cells.iter().filter_map(|(r, c)| t.rows.get(*r)?.cells.get(*c)).all(has);
+        let line = (!all && style != BorderStyle::None).then_some(b);
+        return with_table(s, |t| {
+            for (r, c) in cells {
+                if let Some(c) = t.rows.get_mut(r).and_then(|r| r.cells.get_mut(c)) {
+                    *(if down { &mut c.props.diag_down } else { &mut c.props.diag_up }) = line;
+                }
+            }
+        });
+    }
     // `selection` names the cells, even when they are all of the table: lines on their inside and
     // outside are then set apart, and a line already there stays.
     let whole = scope == Some("table") || (scope.is_none() && s.selected_table_cells().map_or(s.sel.is_collapsed(), |t| t.whole_table));
-    let cells = selected_cells(s).into_iter().collect();
+    let cells: std::collections::BTreeSet<(usize, usize)> = selected_cells(s).into_iter().collect();
     with_table(s, |t| {
         // DOCX left/right are logical start/end in a mirrored table. Commands and pointer
         // coordinates name the visible edge on the page.
@@ -1490,6 +1512,13 @@ pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
             ("right", true) => "left",
             _ => kind,
         };
+        if kind == "none" {
+            for (r, c) in &cells {
+                if let Some(c) = t.rows.get_mut(*r).and_then(|row| row.cells.get_mut(*c)) {
+                    (c.props.diag_down, c.props.diag_up) = (None, None);
+                }
+            }
+        }
         if !whole {
             selection_borders(t, &cells, kind, b, none);
             return;
@@ -1529,7 +1558,12 @@ pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
                 if let Some(x) = &mut r.props.exceptions {
                     x.borders = None;
                 }
-                r.cells.iter_mut().for_each(|c| c.props.borders = None);
+                for c in &mut r.cells {
+                    c.props.borders = None;
+                    if kind == "none" {
+                        (c.props.diag_down, c.props.diag_up) = (None, None);
+                    }
+                }
             }
         } else {
             let all = t.rows.iter().enumerate().flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c))).collect();

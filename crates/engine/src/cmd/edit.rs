@@ -71,6 +71,9 @@ fn drop_text(s: &mut Session, v: &Value) -> CmdResult {
     if inside || (!copy && (to == start || to == end)) {
         return Err(CmdError::Disabled("dropped onto the selection itself: nothing moves".into()));
     }
+    // A comment goes with its text when all of that is dragged.
+    let (start, end) = s.doc.widen_to_comments(&start, &end);
+    s.sel = Selection { anchor: start.clone(), focus: end.clone() };
     let fragment = s.doc.copy_range(&start, &end);
     let after = to >= end;
     let keep = if after { distance_to_end(s, &to) } else { None };
@@ -140,6 +143,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("edit.paste", "Paste", "Home › Clipboard", paste)
             .key("Mod+V / Shift+Insert")
             .params(r#"{"text"?: string, "html"?: string, "rtf"?: string, "privateClipboard"?: bool (false: another program owns the clipboard, so never paste this session's own copy)}"#),
+        CommandSpec::new("edit.pasteIntoCells", "Paste into Every Selected Cell", "Home › Clipboard › Paste", paste_into_cells)
+            .params(r#"{"text"?: string, "html"?: string, "rtf"?: string, "privateClipboard"?: bool} (each selected cell's contents are replaced by the copy, as one undo step; edit.paste fills the first cell)"#)
+            .when(|s| if s.selected_table_cells().is_some_and(|t| t.cells.len() > 1) { None } else { Some("select the cells first") }),
         CommandSpec::new("edit.pasteNestedTable", "Paste as Nested Table", "Home › Clipboard › Paste", paste_nested)
             .params(r#"{"text"?: string, "html"?: string, "rtf"?: string, "privateClipboard"?: bool} (a copied table is inserted inside the destination cell)"#),
         CommandSpec::new("edit.pasteText", "Paste: Keep Text Only", "Home › Clipboard › Paste", paste_text)
@@ -298,6 +304,8 @@ fn copy(s: &mut Session, v: &Value) -> CmdResult {
         if a == b {
             return Ok(json!({"text": ""}));
         }
+        // A comment's whole text selected copies the comment too, its anchors just outside or not.
+        let (a, b) = s.doc.widen_to_comments(&a, &b);
         s.doc.copy_range(&a, &b)
     };
     let mut r = store_copy(s, f)?;
@@ -334,6 +342,14 @@ fn cut(s: &mut Session, v: &Value) -> CmdResult {
     let mut picked = super::objects::picked_objects(s);
     picked.sort();
     picked.dedup();
+    // A comment goes with its text when all of that is cut.
+    if picked.is_empty() && s.selected_table_cells().is_none() {
+        let (a, b) = s.sel.ordered();
+        if s.doc.whole_table(&a, &b).is_none() {
+            let (anchor, focus) = s.doc.widen_to_comments(&a, &b);
+            s.sel = Selection { anchor, focus };
+        }
+    }
     let r = copy(s, v)?;
     if !picked.is_empty() {
         for pos in &picked {
@@ -538,6 +554,28 @@ fn paste_with(s: &mut Session, v: &Value, cells: bool) -> CmdResult {
     } else {
         super::paste::insert_nested(s, frag, external)?;
     }
+    sel_result(s)
+}
+
+/// Paste the copy into each of the selected cells, in place of what they hold.
+fn paste_into_cells(s: &mut Session, v: &Value) -> CmdResult {
+    let Some(picked) = s.selected_table_cells().cloned().filter(|t| t.cells.len() > 1) else {
+        return Err(CmdError::Disabled("select the cells first".into()));
+    };
+    let before = s.sel.clone();
+    // Last first: a paste changes only what is in its own cell, and no cell before it.
+    for (row, col) in picked.cells.iter().rev() {
+        let (Ok(row), Ok(col)) = (u32::try_from(*row), u32::try_from(*col)) else { continue };
+        let mut cell = picked.table.0.clone();
+        cell.extend([row, col]);
+        let ends = s.table_text_ranges_in(picked.story, &cell).and_then(|ranges| Some((ranges.first()?.0.clone(), ranges.last()?.1.clone())));
+        let Some((anchor, focus)) = ends else { continue };
+        s.table_selection = None;
+        s.sel = Selection { anchor, focus };
+        paste(s, v)?;
+    }
+    s.table_selection = None;
+    s.sel = Selection::caret(s.doc.clamp(&before.ordered().0));
     sel_result(s)
 }
 

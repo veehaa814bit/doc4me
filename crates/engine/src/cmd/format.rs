@@ -142,8 +142,8 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("format.changeCase", "Change Case", "Home › Font", change_case)
             .key("Shift+F3")
             .params(r#"{"mode"?: "sentence|lower|upper|title|toggle"}"#),
-        CommandSpec::new("format.thaiDigits", "Convert to Thai Digits", "Home › Font", |s, _| convert_digits(s, true)),
-        CommandSpec::new("format.arabicDigits", "Convert to Arabic Digits", "Home › Font", |s, _| convert_digits(s, false)),
+        CommandSpec::new("format.thaiDigits", "Convert to Thai Digits", "Home › Font", |s, v| convert_digits(s, v, true)).params(DIGITS),
+        CommandSpec::new("format.arabicDigits", "Convert to Arabic Digits", "Home › Font", |s, v| convert_digits(s, v, false)).params(DIGITS),
         CommandSpec::new("format.clear", "Clear All Formatting", "Home › Font", |s, _| clear_all(s, false)),
         // Word's Ctrl+Space; ⌘Space is Spotlight, so Word for Mac uses ⌃Space.
         CommandSpec::new("format.resetChar", "Reset Character Formatting", "Home › Font", reset_char).key(super::mac_or("Ctrl+Space", "Mod+Space")),
@@ -822,7 +822,19 @@ pub(crate) fn typed_digits<'a>(s: &Session, text: &'a str) -> std::borrow::Cow<'
 /// at the insertion point. Each run keeps its formatting and text already deleted is left as it
 /// is; with Track Changes on, each changed stretch becomes a deletion and an insertion. The
 /// numbers Doc4Me makes follow too (see [`convert_generated_numbers`]).
-fn convert_digits(s: &mut Session, thai: bool) -> CmdResult {
+const DIGITS: &str = r#"{"scope"?: "selection (default; the word at the caret when nothing is selected) | document (the whole body)"}"#;
+
+fn convert_digits(s: &mut Session, v: &Value, thai: bool) -> CmdResult {
+    match p::str(v, "scope").unwrap_or("selection") {
+        "selection" => {}
+        "document" => {
+            let (from, to) = (s.doc.start_of(StoryRef::Body), s.doc.end_of(StoryRef::Body));
+            map_chars(s, &from, &to, &|c| swap_digit(c, thai))?;
+            convert_generated_numbers(s, &from, &to, thai)?;
+            return sel_result(s);
+        }
+        other => return Err(CmdError::Params(format!("unknown scope `{other}`"))),
+    }
     let (a, b) = s.sel.ordered();
     let (a, b) = if a == b { target(s).unwrap_or((a, b)) } else { (a, b) };
     if a == b {

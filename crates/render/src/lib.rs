@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use doc4me_doc::Document;
 use doc4me_doc::para::ShapeKind;
+use doc4me_doc::preset::Form;
 use doc4me_doc::props::Rgb;
 use doc4me_fonts::FontDb;
 use doc4me_layout::Page;
@@ -414,14 +415,14 @@ pub fn background_at(doc: &Document, page: &Page, opts: &RenderOptions, x: f32, 
 
 /// The opacity at `p` of a fill with soft edges `radius` deep: the same inset silhouettes and
 /// paints the page is drawn with.
-fn soft_fill_alpha(rect: doc4me_geom::Rect, kind: ShapeKind, corner: Option<u32>, radius: f32, fill: &Paint, p: doc4me_geom::Point) -> f32 {
+fn soft_fill_alpha(rect: doc4me_geom::Rect, kind: ShapeKind, form: Form<'_>, radius: f32, fill: &Paint, p: doc4me_geom::Point) -> f32 {
     let radius = radius.min(rect.w.min(rect.h) / 2.0).max(0.0);
     let frame = kurbo_rect(&rect);
     let point = kurbo::Point::new(p.x as f64, p.y as f64);
     let mut opacity = 0.0;
     for (grow, paint) in fill.soft_bands(radius) {
         let inset = frame.inflate(grow as f64, grow as f64);
-        if inset.width() > 0.0 && inset.height() > 0.0 && shape_path_with_corner(kind, inset, corner).contains(point) {
+        if inset.width() > 0.0 && inset.height() > 0.0 && shape_path_in(kind, inset, form).contains(point) {
             opacity += (1.0 - opacity) * paint.at(p.x, p.y).1;
         }
     }
@@ -445,11 +446,12 @@ fn blend_backgrounds(items: &[Draw], p: doc4me_geom::Point, opts: &RenderOptions
             Draw::Shape { rect, kind, fill: Some(fill), corner, effects, look, .. }
                 if *kind != ShapeKind::Line
                     && rect.contains(p)
-                    && shape_path_with_corner(*kind, kurbo_rect(rect), *corner).contains(kurbo::Point::new(p.x as f64, p.y as f64)) =>
+                    && shape_path_in(*kind, kurbo_rect(rect), look.form(*corner)).contains(kurbo::Point::new(p.x as f64, p.y as f64)) =>
             {
                 let paint = look.fill_paint(*fill);
                 let (color, alpha) = paint.at(p.x, p.y);
-                let alpha = effects.sanitized().soft_edge.map_or(alpha, |radius| soft_fill_alpha(*rect, *kind, *corner, radius, &paint, p));
+                let alpha =
+                    effects.sanitized().soft_edge.map_or(alpha, |radius| soft_fill_alpha(*rect, *kind, look.form(*corner), radius, &paint, p));
                 (opts.ink(color), alpha)
             }
             Draw::Clip { rect, items } if rect.contains(p) => {
@@ -1105,7 +1107,8 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
         }
         Draw::Shape { rect, kind, fill, stroke, stroke_width, effects, corner, look } => {
             let r = kurbo::Rect::new(rect.x as f64, rect.y as f64, rect.right() as f64, rect.bottom() as f64);
-            let path = shape_path_with_corner(*kind, r, *corner);
+            let form = look.form(*corner);
+            let path = shape_path_in(*kind, r, form);
             if !path_extent_ok(view, &path) {
                 return;
             }
@@ -1121,11 +1124,11 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                         let grow = g + if stroke.is_some() { sw / 2.0 } else { 0.0 };
                         let rr = r.inflate(grow, grow) + d;
                         if rr.width() > 0.0 && rr.height() > 0.0 {
-                            ctx.fill_path(&shape_path_with_corner(*kind, rr, *corner));
+                            ctx.fill_path(&shape_path_in(*kind, rr, form));
                         }
                     } else if sw + 2.0 * g > 0.05 {
                         ctx.set_stroke(kurbo::Stroke::new(sw + 2.0 * g));
-                        ctx.stroke_path(&shape_path_with_corner(*kind, r + d, *corner));
+                        ctx.stroke_path(&shape_path_in(*kind, r + d, form));
                     }
                 };
                 if let Some(sh) = fx.shadow {
@@ -1149,9 +1152,13 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                     let rr = r.inflate(g as f64, g as f64);
                     if rr.width() > 0.0 && rr.height() > 0.0 {
                         set_paint(ctx, &p, opts);
-                        ctx.fill_path(&shape_path_with_corner(*kind, rr, *corner));
+                        ctx.fill_path(&shape_path_in(*kind, rr, form));
                     }
                 }
+                return;
+            }
+            if let ShapeKind::Preset(id) = kind {
+                draw_preset(ctx, *id, r, (*fill, *stroke, *stroke_width), look, opts);
                 return;
             }
             if let Some(f) = fill {
@@ -1217,9 +1224,42 @@ fn ink_path(pts: &[(f32, f32)]) -> Option<BezPath> {
     Some(p)
 }
 
+/// A standard shape face by face: its fills, each with the shading the standard gives it, then the
+/// outlines over them.
+fn draw_preset(
+    ctx: &mut RenderContext,
+    id: doc4me_doc::preset::PresetId,
+    r: kurbo::Rect,
+    (fill, stroke, stroke_width): (Option<Rgb>, Option<Rgb>, f32),
+    look: &doc4me_layout::display::ShapeLook,
+    opts: &RenderOptions,
+) {
+    let to = Affine::translate((r.x0, r.y0));
+    let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
+    for face in id.faces(r.width(), r.height(), &look.adjust) {
+        let path = to * face.path;
+        if let (Some(f), true) = (fill, face.fill) {
+            ctx.set_fill_rule(if face.even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
+            set_paint(ctx, &look.fill_paint(f), opts);
+            ctx.fill_path(&path);
+            if face.shade != 0.0 {
+                let over = if face.shade > 0.0 { Rgb::WHITE } else { Rgb::BLACK };
+                ctx.set_paint(color(opts.ink(over), face.shade.abs() * look.fill_alpha));
+                ctx.fill_path(&path);
+            }
+            ctx.set_fill_rule(peniko::Fill::NonZero);
+        }
+        if let (Some(s), true) = (stroke, face.stroke) {
+            ctx.set_paint(color(opts.ink(s), look.stroke_alpha));
+            ctx.set_stroke(dashed(kurbo::Stroke::new(width as f64), width, look, &path));
+            ctx.stroke_path(&path);
+        }
+    }
+}
+
 /// Outline of a basic shape in a rectangle.
 pub fn shape_path(kind: ShapeKind, r: kurbo::Rect) -> BezPath {
-    shape_path_with_corner(kind, r, None)
+    shape_path_in(kind, r, Form::default())
 }
 
 /// `stroke` with a shape outline's caps and dashes, to go along `path`.
@@ -1234,7 +1274,9 @@ fn dashed(stroke: kurbo::Stroke, width: f32, look: &doc4me_layout::display::Shap
     if lengths.is_empty() { stroke } else { stroke.with_dashes(0.0, safe_dashes(lengths.into_iter().map(f64::from), path_len_bound(path))) }
 }
 
-fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) -> BezPath {
+/// [`shape_path`] with the shape's rounded corner and adjust values.
+fn shape_path_in(kind: ShapeKind, r: kurbo::Rect, form: Form<'_>) -> BezPath {
+    let corner = form.corner;
     let (cx, cy) = (r.center().x, r.center().y);
     let poly = |pts: &[(f64, f64)]| {
         let mut p = BezPath::new();
@@ -1307,6 +1349,16 @@ fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) 
             p.curve_to((cx + w * 0.1, r.y0 + h * 0.75), (r.x1, r.y0 + h * 0.6), (r.x1, r.y0 + h * 0.3));
             p.curve_to((r.x1, r.y0), (cx, r.y0), (cx, r.y0 + h * 0.3));
             p.close_path();
+            p
+        }
+        ShapeKind::Preset(id) => {
+            let mut p = BezPath::new();
+            let faces = id.faces(r.width(), r.height(), form.adjust);
+            let filled = faces.iter().any(|f| f.fill);
+            for f in faces.iter().filter(|f| f.fill || !filled) {
+                p.extend(f.path.iter());
+            }
+            p.apply_affine(Affine::translate((r.x0, r.y0)));
             p
         }
         // The outer rectangle, and the hole wound the other way: a hole under either fill rule.

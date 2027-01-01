@@ -987,19 +987,19 @@ pub fn mergefield_name(instr: &str) -> Option<String> {
     Some(field_words(rest).into_iter().next().map(|(name, _)| name).unwrap_or_default())
 }
 
-/// Which columns hold address parts.
+/// Which columns hold address parts, by their English or Thai headings.
 fn address_map(headers: &[String]) -> Value {
     let find = |names: &[&str]| headers.iter().find(|h| names.iter().any(|n| h.replace([' ', '_'], "").eq_ignore_ascii_case(n))).cloned();
     json!({
-        "firstName": find(&["FirstName", "First", "GivenName"]),
-        "lastName": find(&["LastName", "Last", "Surname", "FamilyName"]),
-        "company": find(&["Company", "Organization", "CompanyName"]),
-        "address": find(&["Address", "AddressLine1", "Address1", "Street"]),
-        "city": find(&["City", "Town"]),
-        "state": find(&["State", "Province", "Region"]),
-        "postal": find(&["PostalCode", "ZIP", "ZipCode", "Postcode"]),
-        "country": find(&["Country"]),
-        "title": find(&["Title", "CourtesyTitle"]),
+        "firstName": find(&["FirstName", "First", "GivenName", "ชื่อ"]),
+        "lastName": find(&["LastName", "Last", "Surname", "FamilyName", "นามสกุล"]),
+        "company": find(&["Company", "Organization", "CompanyName", "หน่วยงาน", "บริษัท", "โรงเรียน"]),
+        "address": find(&["Address", "AddressLine1", "Address1", "Street", "ที่อยู่"]),
+        "city": find(&["City", "Town", "อำเภอ", "เขต"]),
+        "state": find(&["State", "Province", "Region", "จังหวัด"]),
+        "postal": find(&["PostalCode", "ZIP", "ZipCode", "Postcode", "รหัสไปรษณีย์"]),
+        "country": find(&["Country", "ประเทศ"]),
+        "title": find(&["Title", "CourtesyTitle", "คำนำหน้า", "คำนำหน้าชื่อ"]),
     })
 }
 
@@ -1021,7 +1021,11 @@ fn value(s: &Session, row: usize, field: &str) -> String {
 fn address_block(s: &Session, row: usize) -> String {
     let m = address_map(&s.merge.headers);
     let g = |k: &str| m.get(k).and_then(Value::as_str).map(|f| value(s, row, f)).unwrap_or_default();
-    let name = [g("title"), g("firstName"), g("lastName")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+    let name = if thai_headed(&m) {
+        thai_name(&g("title"), &g("firstName"), &g("lastName"))
+    } else {
+        [g("title"), g("firstName"), g("lastName")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")
+    };
     let city_line = [g("city"), [g("state"), g("postal")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")]
         .into_iter()
         .filter(|x| !x.is_empty())
@@ -1030,9 +1034,33 @@ fn address_block(s: &Session, row: usize) -> String {
     [name, g("company"), g("address"), city_line, g("country")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
+/// Whether the recipient list names its people under Thai headings: it is greeted in Thai.
+fn thai_headed(map: &Value) -> bool {
+    let column = |k: &str| map.get(k).and_then(Value::as_str);
+    column("firstName").or_else(|| column("lastName")).is_some_and(is_thai)
+}
+
+fn is_thai(t: &str) -> bool {
+    t.chars().any(|c| ('\u{0E00}'..='\u{0E7F}').contains(&c))
+}
+
+/// Title, first and last name: a Thai title is written against the first name (นายสมชาย ใจดี).
+fn thai_name(title: &str, first: &str, last: &str) -> String {
+    let gap = if title.is_empty() || first.is_empty() || is_thai(title) { "" } else { " " };
+    [format!("{title}{gap}{first}").as_str(), last].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 fn greeting(s: &Session, row: usize) -> String {
     let m = address_map(&s.merge.headers);
     let g = |k: &str| m.get(k).and_then(Value::as_str).map(|f| value(s, row, f)).unwrap_or_default();
+    if thai_headed(&m) {
+        let name = thai_name(&g("title"), &g("firstName"), &g("lastName"));
+        return if name.is_empty() {
+            "เรียน ท่านผู้เกี่ยวข้อง".into()
+        } else {
+            format!("เรียน {name}")
+        };
+    }
     let name = [g("firstName"), g("lastName")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
     if name.is_empty() { "Dear Sir or Madam,".into() } else { format!("Dear {name},") }
 }

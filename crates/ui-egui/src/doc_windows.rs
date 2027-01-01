@@ -85,6 +85,7 @@ window_state! {
     colors: Option<crate::colors::ColorsDialog>,
     restrict: crate::dialogs_review::RestrictPane,
     lists_pane: crate::lists_pane::ListsPane,
+    selection_pane: bool,
     status_msg: Option<(String, f64)>,
     export_error: String,
     page_error: String,

@@ -51,6 +51,7 @@ craft-html = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994b
 craft-markdown = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["text"] }
 craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["doc"] }
+craft-drawingml = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 # internal
 doc4me-geom = { path = "crates/geom" }
 doc4me-doc = { path = "crates/doc" }
@@ -68,6 +69,7 @@ doc4me-engine = { path = "crates/engine" }
 doc4me-mcp = { path = "crates/mcp" }
 doc4me-zotero = { path = "crates/zotero" }
 doc4me-control-key = { path = "crates/control-key" }
+doc4me-open-files = { path = "crates/open-files" }
 doc4me-ui-egui = { path = "crates/ui-egui" }
 
 # foundation

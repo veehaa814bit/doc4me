@@ -62,11 +62,13 @@ pub struct ShapeLook {
     pub cap: doc4me_doc::connector::LineCap,
     /// Painted instead of the fill's colour, where there is a fill.
     pub gradient: Option<std::sync::Arc<crate::paint::Paint>>,
+    /// A standard shape's adjust values.
+    pub adjust: Vec<doc4me_doc::preset::Adjust>,
 }
 
 impl Default for ShapeLook {
     fn default() -> Self {
-        ShapeLook { fill_alpha: 1.0, stroke_alpha: 1.0, dash: Default::default(), cap: Default::default(), gradient: None }
+        ShapeLook { fill_alpha: 1.0, stroke_alpha: 1.0, dash: Default::default(), cap: Default::default(), gradient: None, adjust: Vec::new() }
     }
 }
 
@@ -79,7 +81,13 @@ impl ShapeLook {
             dash: extra.dash.clone(),
             cap: extra.cap,
             gradient: None,
+            adjust: extra.adjust.clone(),
         }
+    }
+
+    /// The outline's form, for a shape with this `corner`.
+    pub fn form(&self, corner: Option<u32>) -> doc4me_doc::preset::Form<'_> {
+        doc4me_doc::preset::Form { corner, adjust: &self.adjust }
     }
 
     /// [`ShapeLook::of`] for a shape filled within `frame`, with its gradient.

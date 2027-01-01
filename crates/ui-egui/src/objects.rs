@@ -122,11 +122,15 @@ fn active_story(app: &WordApp, layout: &DocLayout) -> StoryRef {
     }
 }
 
-/// Whether the object under `hit` keeps its place and size: charts and diagrams can be selected
-/// and deleted, not moved or resized (they aren't written back on save yet), so they get no
-/// handles, no move cursor and no drag.
+/// Whether the object under `hit` keeps its place and size: a locked object, or a chart or diagram
+/// of another program Doc4Me can't lay out again, gets no handles, no move cursor and no drag.
 pub(crate) fn fixed(app: &WordApp, hit: &ObjectHit) -> bool {
-    matches!(hit_object(app, hit), Some(InlineObject::Graphic { .. })) || locked(app, hit)
+    hit_object(app, hit).is_some_and(doc4me_engine::cmd::objects::is_frozen) || locked(app, hit)
+}
+
+/// Whether the object under `hit` can be turned: no chart or diagram does.
+fn turnable(app: &WordApp, hit: &ObjectHit) -> bool {
+    !matches!(hit_object(app, hit), Some(InlineObject::Graphic { .. }))
 }
 
 /// The object a hit is: the one at its position, or the canvas member it names.
@@ -502,7 +506,7 @@ fn grab_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Po
     let framed = connector_ends(app, layout).is_none();
     let handle = active(app, layout).filter(|(o, _)| framed && o.story == story && !fixed(app, o)).and_then(|(o, _)| {
         let f = screen(pages, scale, o.page, o.rect)?;
-        if frame::rotate_handle_at(f, o.spin.deg, at) {
+        if turnable(app, &o) && frame::rotate_handle_at(f, o.spin.deg, at) {
             return Some((o, Grab::Rotate));
         }
         if let Some(radius) = corner_of(app, &o) {
@@ -785,7 +789,7 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
         if locked(app, &o) && !editing {
             frame::paint_locked(painter, t, f, o.spin.deg);
         } else {
-            frame::paint(painter, t, f, o.spin.deg, editing, handles, handles);
+            frame::paint(painter, t, f, o.spin.deg, editing, handles, handles && turnable(app, &o));
             if handles && let Some(radius) = corner_of(app, &o) {
                 frame::paint_corner_handle(painter, t, frame::corner_handle(f, o.spin.deg, radius * scale));
             }

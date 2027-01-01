@@ -33,6 +33,11 @@ pub struct Fragment {
     /// into another document keeps who changed it ([`Document::adopt_revisions`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub revisions: BTreeMap<u32, crate::Revision>,
+    /// The comments anchored in it with their replies, by the source document's comment id (their
+    /// text is in [`Fragment::parts`]). Pasting gives them ids of their own; comments that were cut
+    /// with their text move.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub comments: BTreeMap<u32, crate::Comment>,
     /// The open document it was copied from, as the program numbers them: 0 for a file, unknown
     /// when `None`. Radio groups pasted into another document become groups of their own.
     #[serde(skip)]
@@ -235,7 +240,7 @@ const MAX_PASTED_BOXES: usize = 4096;
 const MAX_PASTED_BOX_BYTES: usize = 32 << 20;
 
 /// What a paste may still spend on text box stories.
-struct BoxBudget {
+pub(crate) struct BoxBudget {
     stories: usize,
     bytes: usize,
     /// The source stories being copied, innermost last: a box inside one of them showing it
@@ -1134,7 +1139,10 @@ impl Document {
             .collect();
         let styles = if self.styles.has_changes() { Arc::new(self.styles.without_changes()) } else { self.styles.clone() };
         let numbering = Some(self.numbering.clone());
-        self.with_link_marks(Fragment { blocks, parts, media, passthrough, styles: Some(styles), numbering, revisions, ..Default::default() })
+        let mut f =
+            self.with_link_marks(Fragment { blocks, parts, media, passthrough, styles: Some(styles), numbering, revisions, ..Default::default() });
+        f.comments = self.copied_comments(&f.blocks, &mut f.parts);
+        f
     }
 
     /// `f`, built from this document's stories, with its boxes and the boxes they link to marked,
@@ -1491,7 +1499,14 @@ impl Document {
 
     /// Give copied boxes and notes independent stories. Captured fragments never fall back to
     /// an unrelated story with the same id in the destination.
-    fn adopt_parts(&mut self, blocks: &mut [Block], parts: &BTreeMap<u32, Part>, fallback: bool, depth: usize, budget: &mut BoxBudget) -> Result<()> {
+    pub(crate) fn adopt_parts(
+        &mut self,
+        blocks: &mut [Block],
+        parts: &BTreeMap<u32, Part>,
+        fallback: bool,
+        depth: usize,
+        budget: &mut BoxBudget,
+    ) -> Result<()> {
         let mut any = false;
         for b in blocks.iter() {
             each_para(b, 0, &mut |p| any |= referenced_parts(p).next().is_some());
@@ -1816,13 +1831,18 @@ impl Document {
     fn bring_in(&mut self, blocks: &mut [Block], frag: &Fragment, story: crate::StoryRef, same_doc: bool) -> Result<()> {
         // Pasted text boxes get stories of their own (never shared with the copy's source).
         let mut budget = BoxBudget::new();
-        let resources = (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone());
-        let parts = crate::clipboard::adopt(self, blocks, frag)?;
+        let resources =
+            (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone(), self.comments.clone());
+        let mut parts = crate::clipboard::adopt(self, blocks, frag)?;
         if !frag.link_in.is_empty() || parts.values().chain(self.parts.values()).any(|p| p.kind == PartKind::TextBox && p.body.next.is_some()) {
             budget.links = Some(KeptLinks::new(self, frag, story, same_doc));
         }
-        if let Err(e) = self.adopt_parts(blocks, &parts, frag.styles.is_none(), 0, &mut budget) {
-            (self.media, self.passthrough, self.styles, self.numbering, self.parts) = resources;
+        // Its comments too, unless they were cut from here with their text.
+        let adopted = self
+            .adopt_comments(blocks, &mut parts, frag, &mut budget)
+            .and_then(|()| self.adopt_parts(blocks, &parts, frag.styles.is_none(), 0, &mut budget));
+        if let Err(e) = adopted {
+            (self.media, self.passthrough, self.styles, self.numbering, self.parts, self.comments) = resources;
             return Err(e);
         }
         if let Some(links) = budget.links.take() {

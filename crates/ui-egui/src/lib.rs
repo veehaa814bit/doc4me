@@ -95,6 +95,7 @@ pub mod file_browser;
 mod file_dialogs;
 pub mod font_download;
 mod font_notice;
+mod font_pins;
 pub mod form_fields;
 pub mod format_panes;
 pub mod frame;
@@ -147,6 +148,7 @@ mod ruler_tabs;
 pub mod screen_clip;
 mod screen_glyphs;
 pub mod scroll;
+pub mod selection_pane;
 mod shape_gradient;
 mod shape_line;
 mod shape_menu;
@@ -197,6 +199,9 @@ pub struct Services {
     /// sender counts as cancelled. An `Err` says no system dialog could be shown, and the app shows
     /// its built-in file browser instead (#576). The app shows one dialog at a time ([`file_dialogs`]).
     pub file_dialog: Option<Box<dyn Fn(FileDialogRequest) -> std::sync::mpsc::Receiver<FileDialogAnswer>>>,
+    /// Desktop, with File › Options › General › Open each file in one window only: whether another
+    /// running copy of the app has this file open; its window is then brought to the front.
+    pub show_open_file: Option<Box<dyn Fn(&str) -> bool>>,
     /// Web: open a file picker; the file arrives later through `inbox`.
     pub open_async: Option<Box<dyn Fn(&str)>>,
     /// Web: files (name, bytes) delivered asynchronously (picker, drag and drop).
@@ -322,6 +327,9 @@ pub struct UiState {
     /// Colours picked in the Colors dialog (More Colors…), most recent first (#606).
     pub recent_colors: Vec<String>,
     /// Fonts chosen in a font box or the Font dialog, most recent first.
+    /// Fonts pinned to the top of the font lists, in the order they were pinned.
+    #[serde(deserialize_with = "font_pins::lenient")]
+    pub pinned_fonts: Vec<String>,
     #[serde(deserialize_with = "widgets::lenient_recent_fonts")]
     pub recent_fonts: Vec<String>,
     /// Interface theme: light, dark, or follow the OS appearance (#115).
@@ -395,6 +403,8 @@ pub struct UiState {
     pub status_count: ui_commands::StatusCount,
     /// Show File › Home when Doc4Me starts without a document.
     pub start_screen: bool,
+    /// A file another running copy of Doc4Me has open is shown there instead of opening again.
+    pub one_window_per_file: bool,
     /// Linux: the display server to use from the next start.
     pub display_server: ui_commands::DisplayServer,
     /// Where the user put the task panes: `left`, `right` or `float` by pane key.
@@ -506,6 +516,7 @@ impl Default for UiState {
             recent_symbols: Vec::new(),
             recent_colors: Vec::new(),
             recent_fonts: Vec::new(),
+            pinned_fonts: Vec::new(),
             theme: theme::Appearance::default(),
             band_motif: theme::BandMotif::default(),
             pointer: pointer::Pointer::default(),
@@ -536,6 +547,7 @@ impl Default for UiState {
             touchpad_scroll_speed: Default::default(),
             status_count: Default::default(),
             start_screen: false,
+            one_window_per_file: false,
             display_server: Default::default(),
             pane_docks: Default::default(),
             pane_rects: Default::default(),
@@ -665,6 +677,8 @@ pub struct WordApp {
     pub spelling: Option<spelling_pane::SpellingForm>,
     /// References › Manage Table of Contents.
     pub lists_pane: lists_pane::ListsPane,
+    /// Layout › Selection Pane is open.
+    pub selection_pane: bool,
     pub status_msg: Option<(String, f64)>,
     pub(crate) field_clipboard: field_clipboard::FieldClipboard,
     /// Selections put on the primary selection so far, by any window.
@@ -957,6 +971,7 @@ impl WordApp {
             restrict: Default::default(),
             spelling: None,
             lists_pane: Default::default(),
+            selection_pane: false,
             status_msg: None,
             field_clipboard: Default::default(),
             primary_offers: 0,
@@ -1148,6 +1163,9 @@ impl WordApp {
             self.ui.backstage = true;
             self.ui.backstage_page = "recover".into();
         }
+        if let Some(r) = self.show_open_file(id, &params) {
+            return Ok(r);
+        }
         // Closing the document shown is Close, which asks about its changes; with `id` or `force`
         // the engine closes it without asking.
         let id = if id == "file.closeDocument" && discards_document(id, &params) { "file.close" } else { id };
@@ -1210,7 +1228,8 @@ impl WordApp {
         let mut params = params;
         // All but Keep Text Only also get the clipboard's HTML and RTF: a Doc4Me copy (ours or
         // another window's) or another program's formatted content.
-        let pastes = matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteNestedTable" | "edit.pasteSpecial");
+        let pastes =
+            matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteIntoCells" | "edit.pasteNestedTable" | "edit.pasteSpecial");
         // (A caller that passes them has said what to paste: the clipboard isn't read.)
         let rich_given = params.get("html").is_some() || params.get("rtf").is_some();
         let doc4me_copy = pastes && id != "edit.pasteText" && system_clipboard::add_rich(self, &mut params);
@@ -1679,6 +1698,20 @@ impl WordApp {
         self.run("file.open", params)
     }
 
+    /// Open for a file another running copy of the app has: that window comes to the front. Two
+    /// windows on one file mix edits up, and the last one saved replaces the other's. `None` opens
+    /// the file as usual.
+    fn show_open_file(&mut self, id: &str, params: &Value) -> Option<Value> {
+        let show = self.services.show_open_file.as_ref()?;
+        let path = params.get("path").and_then(Value::as_str).filter(|_| id == "file.open" && params.get("data").is_none())?;
+        if params.get("remote").and_then(Value::as_bool) == Some(true) || self.session.find_open(std::path::Path::new(path)).is_some() || !show(path)
+        {
+            return None;
+        }
+        self.ui.backstage = false;
+        Some(json!({"alreadyOpen": true, "path": path}))
+    }
+
     /// Copy path in the recent documents' menu: the whole path as text, only of a document on the list.
     fn copy_recent_path(&mut self, path: Option<&str>) -> Result<Value, String> {
         let path = path.filter(|p| !p.is_empty()).ok_or("`path` must name a document on the recent list")?;
@@ -2140,6 +2173,10 @@ impl WordApp {
                 }
                 self.ui.toc_options_open = !self.ui.toc_options_open;
                 json!({"open": self.ui.toc_options_open})
+            }
+            "ui.selectionPane" => {
+                self.selection_pane = p.get("value").and_then(Value::as_bool).unwrap_or(!self.selection_pane);
+                json!({"open": self.selection_pane})
             }
             "ui.listsPane" => {
                 self.lists_pane.open = p.get("value").and_then(Value::as_bool).unwrap_or(!self.lists_pane.open);
@@ -3228,6 +3265,7 @@ impl WordApp {
         form_fields::popup(self, &ctx);
         dialogs::show(self, &ctx);
         colors::show(self, &ctx);
+        font_pins::sync(&ctx, &mut self.ui.pinned_fonts);
         widgets::remember_recent_fonts(&ctx, &self.ui.recent_fonts);
         // These belong to the app: they show in the active window.
         if !self.doc_windows.visiting && windows::in_front(self, &ctx) {

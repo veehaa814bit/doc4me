@@ -133,6 +133,12 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             });
         }
 
+        menu(ui, app, "Insert Alignment Tab", |ui, app| {
+            for (label, align) in [("Left", "left"), ("Center", "center"), ("Right", "right")] {
+                item(ui, app, label, "insert.alignmentTab", json!({"align": align}));
+            }
+        });
+
         heading(ui, "Page Number Format", &tokens);
         let mut format = state.get("pageNumberFormat").and_then(Value::as_str).unwrap_or("decimal").to_string();
         const FORMATS: [(&str, &str); 7] = [

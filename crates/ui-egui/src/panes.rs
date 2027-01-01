@@ -14,7 +14,7 @@ type Show = fn(&mut WordApp, &mut Ui);
 
 /// The task panes by key, in the order they take their places: the first one of a side is the
 /// outermost.
-const PANES: [(&str, Show); 17] = [
+const PANES: [(&str, Show); 18] = [
     ("table", crate::table_pane::show),
     ("formatShape", crate::object_pane::show),
     ("formatting", show_formatting),
@@ -32,6 +32,7 @@ const PANES: [(&str, Show); 17] = [
     ("spelling", show_spelling),
     ("restrictEditing", show_restrict_editing),
     ("comments", show_comments),
+    ("selection", crate::selection_pane::show),
 ];
 
 /// The pane keys in the order the user put them.

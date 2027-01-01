@@ -211,8 +211,14 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
                     ui.separator();
-                    for (l, k) in [("๑. ๒. ๓.", "thaiNumbers"), ("ก. ข. ค.", "thaiLetters"), ("หนึ่ง. สอง. สาม.", "thaiCounting")]
-                    {
+                    for (l, k) in [
+                        ("๑. ๒. ๓.", "thaiNumbers"),
+                        ("ก. ข. ค.", "thaiLetters"),
+                        ("หนึ่ง. สอง. สาม.", "thaiCounting"),
+                        ("(1) (2) (3)", "parenDecimal"),
+                        ("(๑) (๒) (๓)", "parenThaiNumbers"),
+                        ("(ก) (ข) (ค)", "parenThaiLetters"),
+                    ] {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
                     ui.separator();
@@ -224,8 +230,9 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
-                    mi(ui, app, "๑. ๑.๑. ๑.๑.๑.", "para.multilevel", json!({"kind": "thaiLegal"}));
-                    mi(ui, app, "๑. ก. (๑) (ก)", "para.multilevel", json!({"kind": "thaiOutline"}));
+                    for (l, k) in crate::ribbon::THAI_MULTILEVEL {
+                        mi(ui, app, l, "para.multilevel", json!({"kind": k}));
+                    }
                     ui.separator();
                     crate::list_levels::submenu(app, ui);
                     saved_list_items(ui, app);

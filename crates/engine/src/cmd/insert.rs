@@ -44,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.icon", "Icons", "Insert › Illustrations", icon)
             .params(r#"{"id"?: string (omit to list the library), "color"?: "RRGGBB", "size"?: pt, "query"?: string, "category"?: string}"#),
         CommandSpec::new("insert.shape", "Shapes", "Insert › Illustrations", shape)
-            .params(r#"{"kind": "rectangle|roundedRectangle|ellipse|triangle|diamond|line|arrow|star|heart|straightConnector|elbowConnector|curvedConnector", "width"?: pt, "height"?: pt, "fill"?: "RRGGBB", "stroke"?: "RRGGBB", "arrow"?: "none"|"start"|"end"|"both" (lines and connectors; glue a connector's ends with shape.connect)}"#),
+            .params(r#"{"kind": "rectangle|roundedRectangle|ellipse|triangle|diamond|line|arrow|star|heart|straightConnector|elbowConnector|curvedConnector" or the DrawingML name of any standard shape ("star24", "flowChartDecision", "cloudCallout"…), "width"?: pt, "height"?: pt, "fill"?: "RRGGBB", "stroke"?: "RRGGBB", "arrow"?: "none"|"start"|"end"|"both" (lines and connectors; glue a connector's ends with shape.connect)}"#),
         CommandSpec::new("insert.textBox", "Text Box", "Insert › Text", text_box)
             .params(r#"{"text"?: string, "width"?: pt, "height"?: pt}"#)
             .when(|s| {
@@ -128,6 +128,9 @@ pub fn specs() -> Vec<CommandSpec> {
             sel_result(s)
         }),
         CommandSpec::new("insert.dateTime", "Date & Time", "Insert › Text", date_time).params(r#"{"format"?: "M/d/yyyy", "update"?: bool, "language"?: BCP 47 tag of the month and day names (th, en, pt, es, fr, de; default the text's own language, else English)}"#),
+        CommandSpec::new("insert.alignmentTab", "Insert Alignment Tab", "Header & Footer › Position", alignment_tab).params(
+            r#"{"align"?: "left|center|right" (default right), "relativeTo"?: "margin|indent", "leader"?: "none|dot|hyphen|underscore|middleDot"} (a tab to the edge or middle of the margins, wherever they move)"#,
+        ),
         CommandSpec::new("insert.symbol", "Symbol", "Insert › Symbols", symbol).params(r#"{"char": string, "font"?: family (the symbol's own font)}"#),
         CommandSpec::new("insert.field", "Field", "Insert › Text › Quick Parts", field).key("Mod+F9").params(r#"{"instr": string, "result"?: string}"#),
         // Word's Ctrl+Alt+L: a LISTNUM field (numbering within a paragraph).
@@ -712,15 +715,23 @@ fn icon(s: &mut Session, v: &Value) -> CmdResult {
     Ok(r)
 }
 
+/// The `kind` parameter: one of Doc4Me's own kinds, or a standard DrawingML shape by its name
+/// (`star24`, `flowChartDecision`).
+pub(super) fn shape_kind(v: &Value) -> Result<ShapeKind, CmdError> {
+    let raw = v.get("kind").cloned().unwrap_or(json!("rectangle"));
+    let named = raw.as_str().and_then(ShapeKind::from_preset);
+    serde_json::from_value(raw).or_else(|e| named.ok_or_else(|| CmdError::Params(e.to_string())))
+}
+
 fn shape(s: &mut Session, v: &Value) -> CmdResult {
-    let kind: ShapeKind =
-        serde_json::from_value(v.get("kind").cloned().unwrap_or(json!("rectangle"))).map_err(|e| CmdError::Params(e.to_string()))?;
-    let w = p::f32(v, "width").unwrap_or(108.0).clamp(4.0, 2000.0);
+    let kind = shape_kind(v)?;
+    // The standard shapes are drawn for a square box.
+    let w = p::f32(v, "width").unwrap_or(if matches!(kind, ShapeKind::Preset(_)) { 72.0 } else { 108.0 }).clamp(4.0, 2000.0);
     let h =
         p::f32(v, "height").unwrap_or(if kind == ShapeKind::Line { 1.0 } else { 72.0 }).clamp(if kind.is_connector() { 0.0 } else { 1.0 }, 2000.0);
     let fill = match p::str(v, "fill") {
         Some(c) => Rgb::parse(c),
-        None if kind.is_open() => None,
+        None if kind.is_open() || matches!(kind, ShapeKind::Preset(id) if id.is_lines()) => None,
         None => Some(Rgb(0x15, 0x60, 0x82)),
     };
     // Arrowheads on lines and connectors.
@@ -1941,6 +1952,24 @@ fn date_names(lang: Option<&str>) -> DateNames {
 }
 
 /// Insert one field at the caret, tracking it as an insertion of its own.
+/// A tab that goes to the margins' (or indents') edge or middle whatever the paragraph's tab stops,
+/// so the text after it stays there when the paper or the margins change.
+fn alignment_tab(s: &mut Session, v: &Value) -> CmdResult {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    let align = match p::str(v, "align") {
+        None => PTabAlign::Right,
+        Some(a) => PTabAlign::from_ooxml(a).ok_or_else(|| CmdError::Params("`align` is left, center or right".into()))?,
+    };
+    let relative_to = match p::str(v, "relativeTo") {
+        None | Some("margin") => PTabBase::Margin,
+        Some("indent") => PTabBase::Indent,
+        Some(_) => return Err(CmdError::Params("`relativeTo` is margin or indent".into())),
+    };
+    let leader = super::references::leader(p::str(v, "leader").unwrap_or("none"));
+    insert_inline_field(s, InlineObject::PositionalTab { align, relative_to, leader }, s.typing_props())?;
+    sel_result(s)
+}
+
 fn insert_inline_field(s: &mut Session, field: InlineObject, mut props: CharProps) -> Result<(), CmdError> {
     let at = delete_selection(s)?;
     crate::cmd::mark_inline_insertion(s, &mut props);

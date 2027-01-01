@@ -284,6 +284,13 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     if ui.checkbox(&mut start, tl!("Show File › Home when Doc4Me starts")).changed() {
         let _ = app.run("ui.startScreen", json!({"value": start}));
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut one = app.ui.one_window_per_file;
+        if ui.checkbox(&mut one, tl!("Open each file in one window only")).changed() {
+            let _ = app.run("ui.oneWindowPerFile", json!({"value": one}));
+        }
+    }
     if crate::updates::available(app) {
         ui.add_space(8.0);
         section(ui, "Start-up");

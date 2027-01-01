@@ -1155,6 +1155,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         valign: VAlign,
         fill: Option<Rgb>,
         borders: Borders,
+        /// The lines across it: from the top left corner down, and from the bottom left up.
+        diag: [Option<Border>; 2],
         vmerge: VMerge,
         margins: [f32; 4],
         g: usize,
@@ -1347,6 +1349,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 valign: cell.props.valign.or_else(|| style.as_ref().and_then(|s| s.v_align(region))).unwrap_or_default(),
                 fill,
                 borders,
+                diag: [cell.props.diag_down, cell.props.diag_up],
                 vmerge: cell.props.vmerge,
                 margins,
                 g,
@@ -1626,6 +1629,12 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             }
             if let Some(e) = b.right.filter(Border::is_visible) {
                 items.push(Placed::Rule { x0: x1, y0, x1, y1, border: e });
+            }
+            // Diagonals cross the whole cell, a merged one's every row.
+            if c.vmerge != VMerge::Continue && span_h > 0.02 {
+                let [down, up] = c.diag.map(|d| d.filter(Border::is_visible));
+                items.extend(down.map(|border| Placed::Rule { x0, y0, x1, y1: span_h, border }));
+                items.extend(up.map(|border| Placed::Rule { x0: x1, y0, x1: x0, y1: span_h, border }));
             }
             items.push(Placed::Cell {
                 rect: Rect::new(c.x, 0.0, c.w, if c.vmerge == VMerge::Continue { rh } else { span_h }),
@@ -2213,12 +2222,15 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
                         b.push(Placed::Rule { x0: *x0, y0: y0 - shift, x1: *x1, y1: y1 - shift, border: *border });
                     }
                 } else {
-                    let (t, bt) = (y0.min(*y1), y0.max(*y1));
+                    let ((xt, t), (xb, bt)) = if y0 <= y1 { ((*x0, *y0), (*x1, *y1)) } else { ((*x1, *y1), (*x0, *y0)) };
+                    // A diagonal goes on from where it was cut, at the same slope.
+                    let at = |y: f32| if xt == xb { xt } else { xt + (xb - xt) * ((y - t) / (bt - t)).clamp(0.0, 1.0) };
                     if t < cut {
-                        a.push(Placed::Rule { x0: *x0, y0: t, x1: *x1, y1: bt.min(cut), border: *border });
+                        a.push(Placed::Rule { x0: xt, y0: t, x1: at(cut), y1: bt.min(cut), border: *border });
                     }
                     if bt > cut {
-                        b.push(Placed::Rule { x0: *x0, y0: (t - shift).max(0.0), x1: *x1, y1: bt - shift, border: *border });
+                        let from = t.max(shift);
+                        b.push(Placed::Rule { x0: at(from), y0: from - shift, x1: xb, y1: bt - shift, border: *border });
                     }
                 }
             }

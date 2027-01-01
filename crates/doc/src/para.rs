@@ -403,6 +403,8 @@ pub enum ShapeKind {
     StraightConnector,
     ElbowConnector,
     CurvedConnector,
+    /// Any other standard DrawingML shape, drawn from the shared library (see [`crate::preset`]).
+    Preset(crate::preset::PresetId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]

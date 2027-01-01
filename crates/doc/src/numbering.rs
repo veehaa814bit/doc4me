@@ -147,6 +147,20 @@ pub enum ListKind {
     ThaiLetters,
     /// หนึ่ง. ก. ๑. (Thai number words)
     ThaiCounting,
+    /// ๑. ๑.๑. ๑.๑.๑. ([`ListKind::Legal`] in Thai digits)
+    ThaiLegal,
+    /// ๑. ก. (๑) (ก)
+    ThaiOutline,
+    /// 1. 1.1 1.1.1 (ก) (1): as Thai official documents are numbered.
+    Hierarchical,
+    /// ๑. ๑.๑ ๑.๑.๑ (ก) (๑): [`ListKind::Hierarchical`] in Thai digits.
+    ThaiHierarchical,
+    /// (1) (2) (3)
+    ParenDecimal,
+    /// (๑) (๒) (๓)
+    ParenThaiNumbers,
+    /// (ก) (ข) (ค)
+    ParenThaiLetters,
 }
 
 impl ListKind {
@@ -164,6 +178,13 @@ impl ListKind {
             "thaiNumbers" => ListKind::ThaiNumbers,
             "thaiLetters" => ListKind::ThaiLetters,
             "thaiCounting" => ListKind::ThaiCounting,
+            "thaiLegal" => ListKind::ThaiLegal,
+            "thaiOutline" => ListKind::ThaiOutline,
+            "hierarchical" => ListKind::Hierarchical,
+            "thaiHierarchical" => ListKind::ThaiHierarchical,
+            "parenDecimal" => ListKind::ParenDecimal,
+            "parenThaiNumbers" => ListKind::ParenThaiNumbers,
+            "parenThaiLetters" => ListKind::ParenThaiLetters,
             s if s.chars().count() == 1 => ListKind::BulletChar(s.chars().next()?),
             _ => return None,
         })
@@ -201,6 +222,31 @@ pub fn default_bullet(level: usize) -> char {
     }
 }
 
+/// Level `i` (0-8) of a list numbered as Thai official documents are, its digits in `digits`:
+/// "1." "1.1" "1.1.1", then "(ก)" "(1)" "ก)" "1)" "ก." "1.". Each label starts where the text of
+/// the level above starts. (From KhianKrub.)
+fn hierarchical_level(i: usize, digits: NumFormat) -> Level {
+    let n = i + 1;
+    let (format, text) = match i {
+        0 => (digits, "%1.".to_string()),
+        1 | 2 => (digits, (1..=n).map(|k| format!("%{k}")).collect::<Vec<_>>().join(".")),
+        3 => (NumFormat::ThaiLetters, format!("(%{n})")),
+        4 => (digits, format!("(%{n})")),
+        5 => (NumFormat::ThaiLetters, format!("%{n})")),
+        6 => (digits, format!("%{n})")),
+        7 => (NumFormat::ThaiLetters, format!("%{n}.")),
+        _ => (digits, format!("%{n}.")),
+    };
+    // Room for each label at Thai body sizes (16-20 pt), so a wide one doesn't push its text to
+    // the next stop.
+    let width = |i: usize| match i {
+        0 => 27.0,
+        2 => 54.0,
+        _ => 36.0,
+    };
+    Level { format, text, indent: (0..n).map(width).sum(), hanging: width(i), ..Level::default() }
+}
+
 /// Nine levels for a list kind.
 pub fn levels_for(kind: ListKind) -> Vec<Level> {
     (0..9)
@@ -232,9 +278,25 @@ pub fn levels_for(kind: ListKind) -> Vec<Level> {
                         .unwrap_or(NumFormat::Decimal);
                     lvl(f, format!("%{n}."))
                 }
-                ListKind::Legal => {
+                ListKind::Hierarchical => hierarchical_level(i, NumFormat::Decimal),
+                ListKind::ThaiHierarchical => hierarchical_level(i, NumFormat::ThaiNumbers),
+                ListKind::ParenDecimal => lvl(cyc(NumFormat::Decimal, NumFormat::ThaiLetters, NumFormat::Decimal), format!("(%{n})")),
+                ListKind::ParenThaiNumbers => lvl(cyc(NumFormat::ThaiNumbers, NumFormat::ThaiLetters, NumFormat::ThaiNumbers), format!("(%{n})")),
+                ListKind::ParenThaiLetters => lvl(cyc(NumFormat::ThaiLetters, NumFormat::Decimal, NumFormat::ThaiLetters), format!("(%{n})")),
+                ListKind::ThaiOutline => {
+                    let f = if i % 2 == 0 { NumFormat::ThaiNumbers } else { NumFormat::ThaiLetters };
+                    let text = match i {
+                        0 | 1 => format!("%{n}."),
+                        2 | 3 => format!("(%{n})"),
+                        _ => format!("%{n})"),
+                    };
+                    lvl(f, text)
+                }
+                ListKind::Legal | ListKind::ThaiLegal => {
                     let text: String = (1..=n).map(|k| format!("%{k}.")).collect();
-                    Level { format: NumFormat::Decimal, text, indent: 18.0 + 25.0 * i as f32, hanging: 18.0 + 7.0 * i as f32, ..Level::default() }
+                    // Not `w:isLgl`, which shows every level in Arabic digits.
+                    let format = if kind == ListKind::ThaiLegal { NumFormat::ThaiNumbers } else { NumFormat::Decimal };
+                    Level { format, text, indent: 18.0 + 25.0 * i as f32, hanging: 18.0 + 7.0 * i as f32, ..Level::default() }
                 }
             }
         })

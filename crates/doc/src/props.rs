@@ -1813,6 +1813,12 @@ pub struct CellProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<Box<CellPicture>>,
     pub borders: Option<Borders>,
+    /// The line from the cell's top left corner to its bottom right (`w:tl2br`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diag_down: Option<Border>,
+    /// The line from the cell's bottom left corner to its top right (`w:tr2bl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diag_up: Option<Border>,
     /// Vertical alignment of the content; `None` takes the table style's, else the top.
     pub valign: Option<VAlign>,
     /// Cell margins override (top, left, bottom, right), points.

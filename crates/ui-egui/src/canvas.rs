@@ -4034,6 +4034,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     item(ui, app, "Paste", "edit.paste", json!({}));
     item(ui, app, "Keep Text Only", "edit.pasteText", json!({}));
     item(ui, app, "Merge Formatting", "edit.pasteMerge", json!({}));
+    if crate::widgets::enabled(app, "edit.pasteIntoCells") {
+        item(ui, app, "Paste into Every Selected Cell", "edit.pasteIntoCells", json!({}));
+    }
     item(ui, app, "Paste Special…", "edit.pasteSpecial", json!({}));
     ui.separator();
     if crate::number_select::active(app).is_some() {

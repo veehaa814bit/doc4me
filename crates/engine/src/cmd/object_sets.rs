@@ -39,7 +39,7 @@ fn has_picked(s: &Session) -> Option<&'static str> {
     if picked_objects(s).is_empty() { Some(NO_OBJECT) } else { None }
 }
 
-/// For lining objects up with each other: two or more of them, none a chart or diagram.
+/// For lining objects up with each other: two or more of them, none a chart or diagram from another program.
 fn has_several(s: &Session) -> Option<&'static str> {
     if let Some(why) = has_picked(s) {
         return Some(why);
@@ -48,7 +48,7 @@ fn has_several(s: &Session) -> Option<&'static str> {
     if picks.len() < 2 {
         return Some("select two or more objects");
     }
-    let frozen = |p: &Pos| matches!(s.doc.para_at(p).and_then(|q| q.object_at(p.off)), Some(InlineObject::Graphic { .. }));
+    let frozen = |p: &Pos| s.doc.para_at(p).and_then(|q| q.object_at(p.off)).is_some_and(objects::is_frozen);
     if picks.iter().any(frozen) { Some(FROZEN) } else { None }
 }
 

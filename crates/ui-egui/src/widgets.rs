@@ -848,16 +848,20 @@ fn recent_fonts(ctx: &egui::Context) -> std::sync::Arc<Vec<String>> {
     ctx.data(|d| d.get_temp(recent_fonts_id())).unwrap_or_default()
 }
 
-/// A font box's drop-down: the recently used fonts above all of them, each under its heading.
-/// None without recent fonts: the plain list needs no headings.
-fn font_rows(recent: &[String], items: &[String]) -> Option<Vec<String>> {
-    if recent.is_empty() {
+/// A font box's drop-down: the pinned fonts, then the recently used ones, above all of them, each
+/// under its heading. None without either: the plain list needs no headings.
+fn font_rows(pinned: &[String], recent: &[String], items: &[String]) -> Option<Vec<String>> {
+    if pinned.is_empty() && recent.is_empty() {
         return None;
     }
     let heading = |s: &str| format!("{HEADING}{s}");
-    let mut rows = Vec::with_capacity(recent.len() + items.len() + 2);
-    rows.push(heading(tl!("Recently Used Fonts")));
-    rows.extend(recent.iter().cloned());
+    let mut rows = Vec::with_capacity(pinned.len() + recent.len() + items.len() + 3);
+    for (title, fonts) in [(tl!("Pinned Fonts"), pinned), (tl!("Recently Used Fonts"), recent)] {
+        if !fonts.is_empty() {
+            rows.push(heading(title));
+            rows.extend(fonts.iter().cloned());
+        }
+    }
     rows.push(heading(tl!("All Fonts")));
     rows.extend(items.iter().cloned());
     Some(rows)
@@ -1106,9 +1110,25 @@ fn combo_impl(
         ui.painter().set(arrow_bg, arrow_box);
         icons::paint(ui.painter(), Rect::from_center_size(ar.center(), vec2(DROPDOWN, DROPDOWN)), "dropdown", t.icon, t.accent);
         // The list drops from the box's left edge, as in Word, not from the arrow (#535).
-        egui::Popup::menu(&aresp).anchor(resp.rect.union(ar)).show(crate::rtl::inside(|ui| {
-            let rows = search.then(|| font_rows(&recent_fonts(ui.ctx()), items)).flatten();
-            if let Some(v) = combo_list(ui, width, current, rows.as_deref().unwrap_or(items), preview) {
+        let mut list = egui::Popup::menu(&aresp).anchor(resp.rect.union(ar));
+        if search {
+            // Pinning and filtering leave the list open; a font picked closes it (below).
+            list = list.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        }
+        list.show(crate::rtl::inside(|ui| {
+            let picked = if search {
+                let source = crate::font_pins::filter(ui, items);
+                let rows = if source == crate::font_pins::Source::All {
+                    font_rows(&crate::font_pins::pinned(ui.ctx()), &recent_fonts(ui.ctx()), items)
+                } else {
+                    Some(items.iter().filter(|f| crate::font_pins::Source::of(f) == source).cloned().collect())
+                };
+                let rows = rows.as_deref().unwrap_or(items);
+                list_rows(ui, width, current, rows.len(), &|k| rows.get(k), None, None, preview, true).0
+            } else {
+                combo_list(ui, width, current, items, preview)
+            };
+            if let Some(v) = picked {
                 out = Some(v);
                 ui.close();
             }
@@ -1132,7 +1152,7 @@ fn combo_impl(
                 egui::Frame::popup(ui.style())
                     .show(ui, |ui| {
                         let item = |k: usize| matches.get(k).and_then(|&i| items.get(i));
-                        list_rows(ui, width, current, matches.len(), &item, Some(s.highlight), scroll, preview)
+                        list_rows(ui, width, current, matches.len(), &item, Some(s.highlight), scroll, preview, false)
                     })
                     .inner
             });
@@ -1195,12 +1215,14 @@ pub const COMBO_PREVIEW_ROW_H: f32 = 24.0;
 /// family and each preview loads that font, so building all rows loaded every font on the system
 /// (gigabytes on large font collections) and froze the app (#121).
 pub fn combo_list(ui: &mut Ui, width: f32, current: &str, items: &[String], preview: Option<&dyn Fn(&mut Ui, &str) -> Response>) -> Option<String> {
-    list_rows(ui, width, current, items.len(), &|k| items.get(k), None, None, preview).0
+    list_rows(ui, width, current, items.len(), &|k| items.get(k), None, None, preview, false).0
 }
 
 /// The rows of [`combo_list`], virtualised, for `n` items fetched by index. With a `highlight`
 /// that row is marked instead of `current`; `scroll` (last frame's offset and visible height)
-/// scrolls the highlight into view. Returns the clicked item, the scroll offset and the height.
+/// scrolls the highlight into view; `pins` gives each row a pin ([`crate::font_pins`]). Returns
+/// the clicked item, the scroll offset and the height.
+#[allow(clippy::too_many_arguments)]
 fn list_rows<'a>(
     ui: &mut Ui,
     width: f32,
@@ -1210,6 +1232,7 @@ fn list_rows<'a>(
     highlight: Option<usize>,
     scroll: Option<(f32, f32)>,
     preview: Option<&dyn Fn(&mut Ui, &str) -> Response>,
+    pins: bool,
 ) -> (Option<String>, f32, f32) {
     let mut out = None;
     let row_h = if preview.is_some() { COMBO_PREVIEW_ROW_H } else { ui.spacing().interact_size.y };
@@ -1230,7 +1253,7 @@ fn list_rows<'a>(
     }
     let fill = Tokens::get(ui.ctx()).checked;
     let shown = area.show_rows(ui, row_h, n, |ui, range| {
-        ui.set_min_width(width + 60.0);
+        ui.set_min_width(width + 60.0 + if pins { crate::font_pins::ROOM } else { 0.0 });
         for k in range {
             let Some(it) = item(k) else { continue };
             if let Some(title) = it.strip_prefix(HEADING) {
@@ -1252,7 +1275,14 @@ fn list_rows<'a>(
                 None => ui.pick_label(if highlight.is_some() { lit } else { it == current }, it.as_str()),
             };
             note_hover(ui, &resp, it);
-            if resp.clicked() {
+            let pin = pins && {
+                // Past the name, at the end of the list's width.
+                let wide = Rect::from_x_y_ranges(ui.max_rect().x_range(), resp.rect.y_range());
+                let bar = ui.spacing().scroll.bar_width;
+                let row = if crate::rtl::on() { wide.with_min_x(wide.left() + bar) } else { wide.with_max_x(wide.right() - bar) };
+                crate::font_pins::pin_button(ui, row, it, ui.scope_id().with(("font pin", k)))
+            };
+            if resp.clicked() && !pin {
                 out = Some(it.clone());
             }
         }
@@ -1673,11 +1703,11 @@ mod tests {
         assert_eq!(list.len(), MAX_RECENT_FONTS);
         assert_eq!(list.first().map(String::as_str), Some("font 5"));
         assert!(!list.iter().any(|f| f == "Font 5"));
-        let rows = font_rows(&list[..2], &["Arial".to_string()]).unwrap();
+        let rows = font_rows(&[], &list[..2], &["Arial".to_string()]).unwrap();
         assert_eq!(rows.len(), 5);
         assert!(rows[0].starts_with(HEADING) && rows[3].starts_with(HEADING));
         assert_eq!((rows[1].as_str(), rows[4].as_str()), ("font 5", "Arial"));
-        assert_eq!(font_rows(&[], &["Arial".to_string()]), None);
+        assert_eq!(font_rows(&[], &[], &["Arial".to_string()]), None);
         let saved: crate::UiState = serde_json::from_value(serde_json::json!({"recentFonts": ["A", 7, "a", "B"]})).unwrap();
         assert_eq!(saved.recent_fonts, ["A", "B"], "junk and repeats are dropped, the order kept");
         let mut app = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());

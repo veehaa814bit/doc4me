@@ -9,6 +9,8 @@ description = "Doc4Me egui front end (Word-style ribbon UI); swappable: nothing 
 workspace = true
 
 [dependencies]
+craft-drawingml = { workspace = true }
+kurbo = { workspace = true }
 doc4me-geom = { workspace = true, features = ["image"] }
 doc4me-doc = { workspace = true }
 doc4me-fonts = { workspace = true }

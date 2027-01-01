@@ -30,6 +30,17 @@ pub fn has_shape_selected(s: &doc4me_engine::Session) -> bool {
 }
 
 /// Reading controls replace editing tabs entirely. All settings are transient view controls.
+/// The SmartArt layouts with a tile of their own on the ribbon; the others are in a menu after them.
+const SMART_ART_TILES: usize = 8;
+
+/// The multilevel lists of Thai documents, by the numbers they show.
+pub(crate) const THAI_MULTILEVEL: [(&str, &str); 4] = [
+    ("1. 1.1 1.1.1 (ก) (1)", "hierarchical"),
+    ("๑. ๑.๑ ๑.๑.๑ (ก) (๑)", "thaiHierarchical"),
+    ("๑. ๑.๑. ๑.๑.๑.", "thaiLegal"),
+    ("๑. ก. (๑) (ก)", "thaiOutline"),
+];
+
 /// Shapes named after another with a mark of their own, so each language needs no new words.
 pub(crate) fn more_shapes() -> [(String, &'static str); 5] {
     let named = |base: String, mark: &str| format!("{base} {mark}");
@@ -1200,6 +1211,9 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         ("๑. ๒. ๓.", "thaiNumbers"),
                         ("ก. ข. ค.", "thaiLetters"),
                         ("หนึ่ง. สอง. สาม.", "thaiCounting"),
+                        ("(1) (2) (3)", "parenDecimal"),
+                        ("(๑) (๒) (๓)", "parenThaiNumbers"),
+                        ("(ก) (ข) (ค)", "parenThaiLetters"),
                     ] {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
@@ -1213,6 +1227,9 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
+                    for (l, k) in THAI_MULTILEVEL {
+                        mi(ui, app, l, "para.multilevel", json!({"kind": k}));
+                    }
                     ui.separator();
                     mi(ui, app, "Heading numbers: 1 / 1.1 / 1.1.1", "list.multilevelPreset", json!({"preset": "headings"}));
                     mi(ui, app, "Heading numbers: 1 / 1.01 / 1.01.01", "list.multilevelPreset", json!({"preset": "paddedHeadings"}));
@@ -1939,7 +1956,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             small(ui, app, "bringForward", Some("Bring Forward"), "Bring Forward", "arrange.bringForward", json!({}), false);
             small(ui, app, "sendBackward", Some("Send Backward"), "Send Backward", "arrange.sendBackward", json!({}), false);
-            small(ui, app, "selectionPane", Some("Selection Pane"), "Selection Pane", "arrange.selectionPane", json!({}), false);
+            small(ui, app, "selectionPane", Some("Selection Pane"), "Selection Pane", "ui.selectionPane", json!({}), app.selection_pane);
         });
         menu_button(ui, app, "arrangeAll", Some("Order"), "Object order", false, "", |ui, app| {
             mi(ui, app, "Bring to Front", "arrange.bringToFront", json!({}));
@@ -2696,7 +2713,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Layouts", None, app, |ui, app| {
         let t = Tokens::get(ui.ctx());
         crate::rtl::Grid::new("smart_art_layout_gallery").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
-            for (k, layout) in SmartArtLayout::ALL.into_iter().enumerate() {
+            for (k, layout) in SmartArtLayout::ALL.into_iter().take(SMART_ART_TILES).enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(46.0, 31.0), Sense::click());
                 let on = g.layout == layout;
                 let fill = if on {
@@ -2714,6 +2731,14 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
                 }
                 if k % 4 == 3 {
                     ui.end_row();
+                }
+            }
+        });
+        menu_button(ui, app, "smartArt", Some("Change Layout"), "Change Layout", true, "smartArt.layout", |ui, app| {
+            for layout in SmartArtLayout::ALL.into_iter().skip(SMART_ART_TILES) {
+                if ui.pick_label(g.layout == layout, tl!(layout.label())).clicked() {
+                    let _ = app.run("smartArt.layout", json!({"layout": layout.id()}));
+                    ui.close();
                 }
             }
         });
@@ -3276,6 +3301,11 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
                 let mut params = crate::table_pen::border_params(app);
                 params["kind"] = json!(k);
                 mi(ui, app, l, "table.borders", params);
+            }
+            for (mark, kind) in [("\\", "diagDown"), ("/", "diagUp")] {
+                let mut params = crate::table_pen::border_params(app);
+                params["kind"] = json!(kind);
+                mi(ui, app, &format!("{} ({mark})", tl!("Diagonal")), "table.borders", params);
             }
             crate::ribbon_keys::sub_menu(ui, tl!("Inside Borders"), |ui| {
                 for (label, kind) in [("Horizontal", "insideHorizontal"), ("Vertical", "insideVertical")] {

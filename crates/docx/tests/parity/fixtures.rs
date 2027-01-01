@@ -1149,8 +1149,9 @@ fn rounded_rectangle_corners_are_read_and_saved() {
             .collect()
     };
     let rounded = ShapeKind::RoundedRectangle;
+    let callout = ShapeKind::from_preset("wedgeRoundRectCallout").unwrap();
     let expected =
-        vec![(rounded, Some(3565)), (rounded, None), (rounded, Some(50_000)), (rounded, Some(0)), (rounded, None), (rounded, None), (rounded, None)];
+        vec![(rounded, Some(3565)), (rounded, None), (rounded, Some(50_000)), (rounded, Some(0)), (rounded, None), (rounded, None), (callout, None)];
     let d = read_body(&format!("<w:p>{body}</w:p>"));
     assert_eq!(corners(&d), expected);
     let bytes = doc4me_docx::write(&d).unwrap();

@@ -147,6 +147,8 @@ fn browsing<'a>(app: &WordApp, id: &'a str) -> &'a str {
     match id {
         "caret.nextPage" if !app.session.find.results.is_empty() => "edit.findNext",
         "caret.prevPage" if !app.session.find.results.is_empty() => "edit.findPrevious",
+        // The engine command lists the objects; the key opens the pane that shows them.
+        "arrange.selectionPane" => "ui.selectionPane",
         _ => id,
     }
 }
